@@ -178,8 +178,27 @@
     host.style.top = top + scrollY + 'px';
   }
 
-  function showAddPanel(word, sourceUrl, anchorRect) {
+  // Keep the page in sync after an edit/delete without a full re-scan.
+  function marksFor(key) {
+    return [...document.querySelectorAll('.' + HIGHLIGHT_CLASS)].filter((m) => m.textContent.toLowerCase() === key);
+  }
+  function applyEditToPage(key, meaning) {
+    for (const m of marksFor(key)) {
+      if (meaning) m.title = meaning;
+      else m.removeAttribute('title');
+    }
+  }
+  function removeFromPage(key) {
+    // update the local list first, otherwise the page observer would re-highlight the restored text immediately
+    delete vocabMap[key];
+    regex = buildRegex(Object.keys(vocabMap));
+    for (const m of marksFor(key)) m.replaceWith(document.createTextNode(m.textContent));
+  }
+
+  // `existing` = the saved record when editing a word that is already in the vocab list.
+  function showAddPanel(word, sourceUrl, anchorRect, existing) {
     closePanel();
+    const editing = !!existing;
     panelHost = document.createElement('div');
     panelHost.style.cssText = 'all:initial;position:absolute;top:0;left:0;z-index:2147483647;';
     const root = panelHost.attachShadow({ mode: 'open' });
@@ -200,12 +219,12 @@
         .hint{font-size:11px;color:#888;margin-top:6px}
       </style>
       <div class="box">
-        <div class="title">Thêm vào Extension Vocab</div>
+        <div class="title">${editing ? 'Sửa từ đã lưu' : 'Thêm vào Extension Vocab'}</div>
         <label>Từ</label>
         <input id="w" type="text" />
         <label>Nghĩa</label>
         <textarea id="m" placeholder="Dán nghĩa vào đây (bạn có thể chuyển tab để copy)"></textarea>
-        <div class="row"><button id="cancel">Huỷ</button><button id="save" class="primary">Lưu</button></div>
+        <div class="row">${editing ? '<button id="del" style="margin-right:auto;color:#c62828">Xoá từ</button>' : ''}<button id="cancel">Huỷ</button><button id="save" class="primary">Lưu</button></div>
         <div id="msg" class="msg"></div>
         <div class="hint">Enter: lưu · Shift+Enter: xuống dòng · Esc: huỷ</div>
       </div>`;
@@ -215,6 +234,7 @@
     const meaningEl = $('m');
     const msgEl = $('msg');
     wordEl.value = word;
+    if (editing) meaningEl.value = existing.meaning || '';
 
     // Keep keystrokes away from page shortcuts.
     for (const type of ['keydown', 'keyup', 'keypress']) {
@@ -230,7 +250,24 @@
       const w = wordEl.value.trim();
       if (!w) return setMsg('Từ không được để trống.', 'err');
       try {
-        await VocabStorage.saveVocab({ word: w, meaning: meaningEl.value.trim(), sourceUrl });
+        const meaning = meaningEl.value.trim();
+        await VocabStorage.saveVocab({
+          word: w,
+          meaning,
+          // when editing, keep the original note, source page and created date
+          note: editing ? existing.note : '',
+          sourceUrl: editing ? existing.sourceUrl || sourceUrl : sourceUrl,
+          createdAt: editing ? existing.createdAt : undefined
+        });
+        if (editing) {
+          const oldKey = existing.word.trim().toLowerCase();
+          if (w.toLowerCase() !== oldKey) {
+            await VocabStorage.deleteVocab(existing.word); // renamed: drop the old entry
+            removeFromPage(oldKey);
+          } else {
+            applyEditToPage(oldKey, meaning);
+          }
+        }
       } catch (err) {
         const text = String((err && err.message) || err);
         return setMsg(/quota/i.test(text) ? 'Hết dung lượng. Hãy xuất JSON rồi xoá bớt từ.' : 'Lỗi: ' + text, 'err');
@@ -247,6 +284,18 @@
 
     $('save').addEventListener('click', save);
     $('cancel').addEventListener('click', closePanel);
+    if (editing) {
+      $('del').addEventListener('click', async () => {
+        if (!confirm(`Xoá từ "${existing.word}" khỏi danh sách?`)) return;
+        try {
+          await VocabStorage.deleteVocab(existing.word);
+        } catch (err) {
+          return setMsg('Lỗi: ' + String((err && err.message) || err), 'err');
+        }
+        removeFromPage(existing.word.trim().toLowerCase());
+        closePanel();
+      });
+    }
     root.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') closePanel();
       else if (e.key === 'Enter' && !e.shiftKey) {
@@ -259,6 +308,93 @@
     positionPanel(panelHost, anchorRect);
     meaningEl.focus({ preventScroll: true });
   }
+
+  // Click a saved (highlighted) word to edit it. Ignored while selecting text and inside links/buttons/inputs,
+  // so normal navigation and text selection are not disturbed.
+  // Find the saved word under the pointer. Normally that is the clicked element; but on some pages the text has
+  // pointer-events:none or an overlay sits on top (so the click never reaches the <mark>), so fall back to
+  // checking where the click landed against each mark's on-screen rectangles.
+  function markAtPoint(e) {
+    const direct = e.target && e.target.closest && e.target.closest('.' + HIGHLIGHT_CLASS);
+    if (direct) return direct;
+    for (const m of document.querySelectorAll('.' + HIGHLIGHT_CLASS)) {
+      for (const r of m.getClientRects()) {
+        if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) return m;
+      }
+    }
+    return null;
+  }
+
+  // Capture phase, so a page that stops click propagation can't swallow it.
+  document.addEventListener(
+    'click',
+    (e) => {
+      if (e.button !== 0 || (panelHost && e.composedPath().includes(panelHost))) return;
+      const mark = markAtPoint(e);
+      if (!mark) return;
+      if (mark.closest('a[href], button, input, textarea, select, [contenteditable="true"]')) return;
+      const sel = window.getSelection();
+      if (sel && !sel.isCollapsed && String(sel).trim()) return;
+      const record = vocabMap[mark.textContent.trim().toLowerCase()];
+      if (!record) return;
+      showAddPanel(record.word, location.href, mark.getBoundingClientRect(), record);
+    },
+    true
+  );
+
+  // ---- Hover tooltip for pages that block the native one ----
+  // The native `title` tooltip needs the pointer to hit the <mark>. When an overlay / pointer-events:none covers the
+  // text it never shows, so in that case (and only then, to avoid a double tooltip) show our own near the word.
+  let tipHost = null;
+  let tipMark = null;
+  let hoverQueued = false;
+
+  function hideTip() {
+    if (tipHost) tipHost.remove();
+    tipHost = null;
+    tipMark = null;
+  }
+
+  function showTip(mark, record) {
+    if (tipMark === mark && tipHost) return;
+    hideTip();
+    tipMark = mark;
+    tipHost = document.createElement('div');
+    tipHost.style.cssText = 'all:initial;position:fixed;z-index:2147483647;pointer-events:none;';
+    const root = tipHost.attachShadow({ mode: 'open' });
+    const box = document.createElement('div');
+    box.style.cssText =
+      'max-width:320px;padding:6px 10px;background:#222;color:#fff;border-radius:6px;box-shadow:0 2px 10px rgba(0,0,0,.35);' +
+      'font:13px/1.4 system-ui,sans-serif;white-space:pre-wrap;word-break:break-word';
+    box.textContent = record.meaning || '(chưa có nghĩa, bấm để thêm)';
+    root.appendChild(box);
+    document.documentElement.appendChild(tipHost);
+    const r = mark.getBoundingClientRect();
+    const h = tipHost.offsetHeight;
+    const w = tipHost.offsetWidth;
+    const below = r.bottom + 6 + h <= window.innerHeight;
+    tipHost.style.top = (below ? r.bottom + 6 : Math.max(4, r.top - 6 - h)) + 'px';
+    tipHost.style.left = Math.min(Math.max(4, r.left), Math.max(4, document.documentElement.clientWidth - w - 4)) + 'px';
+  }
+
+  document.addEventListener(
+    'mousemove',
+    (e) => {
+      if (hoverQueued) return;
+      hoverQueued = true;
+      requestAnimationFrame(() => {
+        hoverQueued = false;
+        // native tooltip works when the pointer really is on a mark; only step in when something blocks it
+        if (e.target && e.target.closest && e.target.closest('.' + HIGHLIGHT_CLASS)) return hideTip();
+        const mark = document.querySelector('.' + HIGHLIGHT_CLASS) ? markAtPoint(e) : null;
+        const record = mark && vocabMap[mark.textContent.trim().toLowerCase()];
+        if (mark && record && !(panelHost && panelHost.isConnected)) showTip(mark, record);
+        else hideTip();
+      });
+    },
+    { capture: true, passive: true }
+  );
+  window.addEventListener('scroll', hideTip, { capture: true, passive: true });
 
   chrome.runtime.onMessage.addListener((message) => {
     if (message && message.type === 'SHOW_ADD_PANEL') {
