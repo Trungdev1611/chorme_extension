@@ -334,6 +334,21 @@
     wordEl.value = word;
     if (editing) meaningEl.value = existing.meaning || '';
 
+    // Chinese word with no meaning yet: prefill the pinyin (computed by the background worker, offline).
+    let prefill = '';
+    if (CJK_RE.test(word) && !meaningEl.value) {
+      try {
+        chrome.runtime.sendMessage({ type: 'PINYIN', text: word }, (res) => {
+          if (chrome.runtime.lastError || !res || !res.pinyin || meaningEl.value) return; // user already typing
+          prefill = res.pinyin + ' - ';
+          meaningEl.value = prefill;
+          meaningEl.setSelectionRange(prefill.length, prefill.length);
+        });
+      } catch (err) {
+        /* extension reloaded: panel still works without pinyin */
+      }
+    }
+
     // Keep keystrokes away from page shortcuts.
     for (const type of ['keydown', 'keyup', 'keypress']) {
       panelHost.addEventListener(type, (e) => e.stopPropagation());
@@ -348,7 +363,9 @@
       const w = wordEl.value.trim();
       if (!w) return setMsg('Từ không được để trống.', 'err');
       try {
-        const meaning = meaningEl.value.trim();
+        let meaning = meaningEl.value.trim();
+        // only the prefilled pinyin was left: drop the dangling " -"
+        if (prefill && meaning === prefill.trim()) meaning = prefill.replace(/\s*-\s*$/, '');
         await VocabStorage.saveVocab({
           word: w,
           meaning,

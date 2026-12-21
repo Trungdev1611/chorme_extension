@@ -1,4 +1,15 @@
-importScripts('lib/config.js', 'lib/storage.js', 'lib/gist-sync.js');
+importScripts('lib/config.js', 'lib/storage.js', 'lib/gist-sync.js', 'lib/pinyin-pro.js');
+
+// Pinyin is computed here (not in the content script) so the 300 KB library is not injected into every web page.
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (!message || message.type !== 'PINYIN') return;
+  try {
+    const text = String(message.text || '').slice(0, 200);
+    sendResponse({ pinyin: self.pinyinPro.pinyin(text, { nonZh: 'consecutive' }) });
+  } catch (e) {
+    sendResponse({ pinyin: '' });
+  }
+});
 
 const MENU_ID = 'add-to-extension-vocab';
 
