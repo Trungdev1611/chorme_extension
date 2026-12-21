@@ -8,6 +8,7 @@ const importBtn = document.getElementById('import-btn');
 const importFile = document.getElementById('import-file');
 const quotaEl = document.getElementById('quota-warning');
 const countEl = document.getElementById('count');
+const reviewBtn = document.getElementById('review-btn');
 
 let vocabEntries = [];
 
@@ -74,6 +75,7 @@ async function loadAndRender() {
   const map = await VocabStorage.getAllVocab();
   vocabEntries = Object.values(map).sort((a, b) => b.createdAt - a.createdAt);
   render(searchEl.value);
+  updateReviewButton();
 
   const usage = await VocabStorage.getUsage();
   quotaEl.hidden = !usage.warn;
@@ -81,6 +83,19 @@ async function loadAndRender() {
     quotaEl.textContent = `Đã dùng ${Math.round(usage.ratio * 100)}% bộ nhớ. Hãy bấm "Xuất JSON" để sao lưu.`;
   }
 }
+
+async function updateReviewButton() {
+  const st = await VocabStorage.getReviewState();
+  const n = st.due.length + st.freshToday.length;
+  reviewBtn.textContent = n ? `Ôn tập tiếng Trung (${n} thẻ)` : 'Ôn tập tiếng Trung';
+  reviewBtn.disabled = !st.total;
+  reviewBtn.title = st.total ? '' : 'Chưa có từ tiếng Trung nào';
+}
+
+reviewBtn.addEventListener('click', () => {
+  chrome.tabs.create({ url: chrome.runtime.getURL('review/review.html') });
+  window.close();
+});
 
 searchEl.addEventListener('input', () => render(searchEl.value));
 

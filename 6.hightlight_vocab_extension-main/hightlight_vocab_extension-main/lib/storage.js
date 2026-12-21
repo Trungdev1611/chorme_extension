@@ -82,6 +82,8 @@
       createdAt: record.createdAt || (existing && existing.createdAt) || now,
       updatedAt: now
     };
+    const srs = record.srs !== undefined ? record.srs : existing && existing.srs;
+    if (srs) payload.srs = srs; // flashcard progress survives edits
     await local.set({ [key]: payload });
     return payload;
   }
@@ -122,10 +124,57 @@
         createdAt: r.createdAt || Date.now(),
         updatedAt: r.updatedAt || r.createdAt || Date.now()
       };
+      if (r.srs) incoming.srs = r.srs;
       if (!current[k] || stamp(incoming) > stamp(current[k])) toWrite[k] = incoming;
     }
     await putRecords(toWrite);
     return Object.keys(toWrite).length;
+  }
+
+  // ---- Flashcards (Chinese words only). Progress lives on the record: record.srs = {interval, nextReview, lapses, reps} ----
+  const CJK_RE = /[\u4e00-\u9fff]/;
+  const NEW_PER_DAY = 10;
+  const REVIEW_DAY_KEY = 'reviewDay';
+
+  function isChinese(record) {
+    return !!record && CJK_RE.test(record.word || '');
+  }
+
+  function todayStr() {
+    const d = new Date();
+    return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  }
+
+  async function getReviewDay() {
+    const saved = (await local.get(REVIEW_DAY_KEY))[REVIEW_DAY_KEY];
+    return saved && saved.date === todayStr() ? saved : { date: todayStr(), count: 0, extra: 0 };
+  }
+
+  async function updateReviewDay(patch) {
+    const cur = await getReviewDay();
+    const next = Object.assign({}, cur, patch(cur));
+    await local.set({ [REVIEW_DAY_KEY]: next });
+    return next;
+  }
+
+  // Cards to study now: due = already learned and due; fresh = never studied, limited per day.
+  async function getReviewState() {
+    const all = Object.values(await getAllVocab()).filter(isChinese);
+    const now = Date.now();
+    const due = all.filter((r) => r.srs && r.srs.nextReview <= now).sort((a, b) => a.srs.nextReview - b.srs.nextReview);
+    const fresh = all.filter((r) => !r.srs).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+    const day = await getReviewDay();
+    const allowed = Math.max(0, NEW_PER_DAY + (day.extra || 0) - day.count);
+    return { due, fresh, allowed, freshToday: fresh.slice(0, allowed), total: all.length };
+  }
+
+  // Save progress on an existing live record only.
+  async function saveSrs(word, srs) {
+    const key = toKey(word);
+    const existing = (await local.get(key))[key];
+    if (!existing || existing.deleted) return null;
+    await local.set({ [key]: Object.assign({}, existing, { srs, updatedAt: Date.now() }) });
+    return srs;
   }
 
   async function getUsage() {
@@ -236,6 +285,11 @@
     getSyncStatus,
     setSyncStatus,
     isVocabChange,
+    isChinese,
+    getReviewState,
+    updateReviewDay,
+    saveSrs,
+    NEW_PER_DAY,
     stamp,
     DEFAULT_SETTINGS
   };

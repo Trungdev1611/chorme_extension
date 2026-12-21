@@ -126,3 +126,24 @@ body {
   font-weight: normal;
   color: #888;
 }
+
+.review-row {
+  padding: 8px 12px 0;
+}
+
+.review-btn {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid #2d7ff9;
+  border-radius: 4px;
+  background: #2d7ff9;
+  color: #fff;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.review-btn:disabled {
+  background: #ccc;
+  border-color: #ccc;
+  cursor: default;
+}

@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<title>Ôn tập - Extension Vocab</title>
+<link rel="stylesheet" href="review.css" />
+</head>
+<body>
+  <main>
+    <div class="topbar">
+      <span id="progress"></span>
+      <label class="opt"><input type="checkbox" id="strict" /> Kiểm tra cả thanh điệu</label>
+      <label class="opt"><input type="checkbox" id="autospeak" /> Tự đọc khi hiện đáp án</label>
+    </div>
+
+    <section id="card" hidden>
+      <div id="hanzi" class="hanzi"></div>
+      <button id="speak" class="icon" title="Đọc (phím P khi không gõ)">🔊</button>
+
+      <div id="front">
+        <input id="meaning-input" type="text" autocomplete="off" spellcheck="false"
+               placeholder="Gõ nghĩa (vd: v. thích), Enter để xem đáp án" />
+        <input id="answer" type="text" autocomplete="off" spellcheck="false"
+               placeholder="pinyin (tuỳ chọn): xihuan hoặc xi3huan" />
+        <button id="reveal" class="primary">Hiện đáp án (Enter)</button>
+      </div>
+
+      <div id="back" hidden>
+        <div id="result-meaning" class="result"></div>
+        <div id="result-pinyin" class="result"></div>
+        <div id="pinyin" class="pinyin"></div>
+        <div id="meaning" class="meaning"></div>
+        <div class="grades" id="grades"></div>
+        <div class="hint">Phím tắt: 1 Quên · 2 Khó · 3 Được · 4 Dễ</div>
+      </div>
+    </section>
+
+    <section id="done" hidden>
+      <h2 id="done-title"></h2>
+      <p id="done-stats"></p>
+      <div id="done-actions"></div>
+      <div id="hard-wrap" hidden>
+        <h3>Từ hay quên</h3>
+        <ul id="hard-list"></ul>
+      </div>
+    </section>
+  </main>
+
+  <script src="../lib/pinyin-pro.js"></script>
+  <script src="../lib/storage.js"></script>
+  <script src="review.js"></script>
+</body>
+</html>
