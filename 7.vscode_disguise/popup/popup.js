@@ -3,6 +3,7 @@ const msgEl = $('msg');
 const darkEl = $('dark');
 const themeEl = $('theme');
 const hideEl = $('hide-sidebar');
+const imgEl = $('hide-images');
 
 async function getConfig() {
   const { config } = await chrome.storage.sync.get('config');
@@ -38,6 +39,7 @@ async function refresh() {
   darkEl.checked = !!cfg.dark;
   themeEl.value = cfg.theme || 'dracula';
   hideEl.checked = !!cfg.hideSidebar;
+  imgEl.checked = !!cfg.hideImages;
   const tab = await activeTab();
   if (!tab) return;
   try {
@@ -62,8 +64,8 @@ async function choose(level) {
       chrome.runtime.sendMessage({ type: 'FULLSCREEN', windowId: tab.windowId, on: false });
     } else {
       // remember the choice so the hotkey reuses it
-      await saveConfig({ defaultLevel: level, dark: darkEl.checked, theme: themeEl.value, hideSidebar: hideEl.checked });
-      await send(tab.id, { type: 'APPLY', level, dark: darkEl.checked, theme: themeEl.value, hideSidebar: hideEl.checked });
+      await saveConfig({ defaultLevel: level, dark: darkEl.checked, theme: themeEl.value, hideSidebar: hideEl.checked, hideImages: imgEl.checked });
+      await send(tab.id, { type: 'APPLY', level, dark: darkEl.checked, theme: themeEl.value, hideSidebar: hideEl.checked, hideImages: imgEl.checked });
       chrome.runtime.sendMessage({ type: 'FULLSCREEN', windowId: tab.windowId, on: true });
     }
     showLevel(level);
@@ -85,6 +87,12 @@ darkEl.addEventListener('change', async () => {
 
 hideEl.addEventListener('change', async () => {
   await saveConfig({ hideSidebar: hideEl.checked });
+  const active = [1, 2, 3].find((n) => $('lv' + n).classList.contains('on'));
+  if (active) choose(active);
+});
+
+imgEl.addEventListener('change', async () => {
+  await saveConfig({ hideImages: imgEl.checked });
   const active = [1, 2, 3].find((n) => $('lv' + n).classList.contains('on'));
   if (active) choose(active);
 });

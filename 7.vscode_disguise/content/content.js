@@ -472,6 +472,12 @@
           `background-color:${t.field} !important;border:1px solid ${t.fieldBorder} !important;color:${t.fg} !important;-webkit-text-fill-color:${t.fg} !important}` +
           `${B} ::placeholder{color:${t.muted} !important}`;
       }
+      if (cfg.hideImages) {
+        // drop pictures, video and embedded frames (ads, banners) entirely so no blank boxes are left behind
+        css += `html:root body:not(#vsd-x) :is(img,picture,video,canvas,iframe,embed,object,[role=img]){display:none !important}`;
+        // ad containers (Google AdSense / Ad Manager / common ad wrappers): hide the whole box so no empty block remains
+        css += `html:root :is(ins.adsbygoogle,[data-ad-status],[data-ad-client],[data-ad-slot],[id^="aswift_"],[id^="google_ads"],[id^="div-gpt-ad"],[id^="ad-slot"],[class*="adsbygoogle"],[class*="google-ad"],[class*="ad-container"],[class*="ad-wrapper"],[class*="ads-container"],[aria-label="Advertisement"],[aria-label="Ads"]){display:none !important}`;
+      }
       return css;
     };
     const host = buildShell(level, cfg, t, (left) => {
@@ -570,6 +576,7 @@
         cfg.dark = !!msg.dark;
         if (msg.theme) cfg.theme = msg.theme;
         if (typeof msg.hideSidebar === 'boolean') cfg.hideSidebar = msg.hideSidebar;
+        if (typeof msg.hideImages === 'boolean') cfg.hideImages = msg.hideImages;
         apply(msg.level, cfg);
         saveSiteState({ level: msg.level, dark: !!cfg.dark, theme: cfg.theme });
         sendResponse({ active: true, level: msg.level, dark: cfg.dark, theme: cfg.theme });
