@@ -160,6 +160,68 @@
     speechSynthesis.speak(utter);
   }
 
+  // ---------- hard words ----------
+  const HARD_LIMIT = 10;
+
+  // Weighted miss rate: a Quên counts 1, a Khó counts 0.5, over all reviews.
+  function hardScore(srs) {
+    return ((srs.lapses || 0) + 0.5 * (srs.hards || 0)) / Math.max(1, srs.reps || 0);
+  }
+
+  // Needs 3+ reviews and 2+ forgets. Leaves the list after 3 reviews in a row without forgetting, or when cleared by hand.
+  function isHard(rec) {
+    const s = rec.srs;
+    return !!s && !s.cleared && (s.reps || 0) >= 3 && (s.lapses || 0) >= 2 && (s.streak || 0) < 3 && hardScore(s) >= 0.25;
+  }
+
+  async function getHardWords() {
+    const all = Object.values(await VocabStorage.getAllVocab()).filter(VocabStorage.isChinese);
+    return all.filter(isHard).sort((a, b) => hardScore(b.srs) - hardScore(a.srs)).slice(0, HARD_LIMIT);
+  }
+
+  async function showHard() {
+    current = null;
+    $('card').hidden = true;
+    $('done').hidden = true;
+    $('hard').hidden = false;
+    $('progress').textContent = '';
+    const words = await getHardWords();
+    $('hard-note').textContent = words.length
+      ? `Tối đa ${HARD_LIMIT} từ hay quên nhất. Một từ rời danh sách sau 3 lần ôn liên tiếp không quên.`
+      : 'Chưa có từ nào hay quên. Một từ vào danh sách khi đã ôn từ 3 lần và quên từ 2 lần.';
+    $('hard-practice').hidden = !words.length;
+    const ul = $('hard-items');
+    ul.innerHTML = '';
+    for (const r of words) {
+      const parsed = parseMeaning(r.meaning);
+      const li = document.createElement('li');
+      const w = document.createElement('span');
+      w.className = 'hw';
+      w.textContent = r.word;
+      const info = document.createElement('span');
+      info.className = 'hi';
+      info.textContent = parsed.pinyin ? `${parsed.pinyin} - ${parsed.text}` : parsed.text || '(chưa có nghĩa)';
+      const small = document.createElement('small');
+      small.textContent = `quên ${r.srs.lapses} · khó ${r.srs.hards || 0} / ${r.srs.reps} lần ôn`;
+      info.appendChild(small);
+      const btn = document.createElement('button');
+      btn.textContent = 'Bỏ khỏi danh sách';
+      btn.addEventListener('click', async () => {
+        await VocabStorage.saveSrs(r.word, Object.assign({}, r.srs, { cleared: true }));
+        showHard();
+      });
+      li.append(w, info, btn);
+      ul.appendChild(li);
+    }
+    $('hard-practice').onclick = () => {
+      queue = words.slice();
+      stats.reviewed = 0;
+      stats.forgot = 0;
+      $('hard').hidden = true;
+      next();
+    };
+  }
+
   // ---------- UI ----------
   function updateProgress() {
     $('progress').textContent = queue.length ? `Còn ${queue.length} thẻ` : '';
@@ -169,6 +231,7 @@
     current = queue[0];
     revealed = false;
     $('done').hidden = true;
+    $('hard').hidden = true;
     $('card').hidden = false;
     $('hanzi').textContent = current.word;
     $('front').hidden = false;
@@ -234,7 +297,10 @@
       interval: iv,
       nextReview: g === 0 ? Date.now() : startOfToday() + iv * DAY,
       lapses: ((before && before.lapses) || 0) + (g === 0 ? 1 : 0),
+      hards: ((before && before.hards) || 0) + (g === 1 ? 1 : 0),
       reps: ((before && before.reps) || 0) + 1,
+      streak: g === 0 ? 0 : ((before && before.streak) || 0) + 1, // reviews in a row without forgetting
+      cleared: g === 0 ? false : !!(before && before.cleared), // forgetting again puts a cleared word back
       last: Date.now()
     };
     await VocabStorage.saveSrs(rec.word, srs);
@@ -285,18 +351,13 @@
       actions.appendChild(b);
     }
 
-    const all = Object.values(await VocabStorage.getAllVocab()).filter(VocabStorage.isChinese);
-    const hard = all
-      .filter((r) => r.srs && r.srs.lapses >= 2)
-      .sort((a, b) => b.srs.lapses - a.srs.lapses)
-      .slice(0, 10);
-    $('hard-wrap').hidden = !hard.length;
-    const list = $('hard-list');
-    list.innerHTML = '';
-    for (const r of hard) {
-      const li = document.createElement('li');
-      li.textContent = `${r.word}: quên ${r.srs.lapses} lần`;
-      list.appendChild(li);
+    const hardCount = (await getHardWords()).length;
+    if (hardCount) {
+      const hb = document.createElement('button');
+      hb.textContent = `Xem ${hardCount} từ hay quên`;
+      hb.style.marginLeft = '8px';
+      hb.addEventListener('click', showHard);
+      actions.appendChild(hb);
     }
   }
 
@@ -309,6 +370,11 @@
 
   // ---------- events ----------
   $('reveal').addEventListener('click', reveal);
+  $('hard-btn').addEventListener('click', showHard);
+  $('hard-back').addEventListener('click', () => {
+    $('hard').hidden = true;
+    start();
+  });
   $('speak').addEventListener('click', () => current && speak(current.word));
   document.addEventListener('keydown', (e) => {
     if (!current || busy || e.ctrlKey || e.altKey || e.metaKey) return;

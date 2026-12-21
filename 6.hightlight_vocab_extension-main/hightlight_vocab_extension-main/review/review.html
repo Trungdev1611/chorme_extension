@@ -9,6 +9,7 @@
   <main>
     <div class="topbar">
       <span id="progress"></span>
+      <button id="hard-btn" type="button">Từ hay quên</button>
       <label class="opt"><input type="checkbox" id="strict" /> Kiểm tra cả thanh điệu</label>
       <label class="opt"><input type="checkbox" id="autospeak" /> Tự đọc khi hiện đáp án</label>
     </div>
@@ -39,9 +40,15 @@
       <h2 id="done-title"></h2>
       <p id="done-stats"></p>
       <div id="done-actions"></div>
-      <div id="hard-wrap" hidden>
-        <h3>Từ hay quên</h3>
-        <ul id="hard-list"></ul>
+    </section>
+
+    <section id="hard" hidden>
+      <h2>Từ hay quên</h2>
+      <p class="hint" id="hard-note"></p>
+      <ul id="hard-items"></ul>
+      <div class="hard-actions">
+        <button id="hard-practice" class="primary" type="button">Ôn riêng những từ này</button>
+        <button id="hard-back" type="button">Quay lại</button>
       </div>
     </section>
   </main>

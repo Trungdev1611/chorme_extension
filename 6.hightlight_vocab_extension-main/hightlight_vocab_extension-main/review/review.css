@@ -142,3 +142,40 @@ button.primary {
 #hard-list li {
   margin: 4px 0;
 }
+
+#hard {
+  text-align: left;
+}
+#hard-items {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+}
+#hard-items li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid #eee;
+}
+#hard-items .hw {
+  font-size: 24px;
+  min-width: 90px;
+}
+#hard-items .hi {
+  flex: 1;
+  font-size: 13px;
+  color: #444;
+}
+#hard-items .hi small {
+  display: block;
+  color: #888;
+}
+#hard-items button {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+.hard-actions {
+  display: flex;
+  gap: 8px;
+}
