@@ -140,6 +140,91 @@
     if (regex && !isDomainDisabled()) scheduleHighlight(document.body);
   });
 
+  // ---- Pronunciation (Web Speech API, uses the voices installed in Chrome / Windows) ----
+  const CJK_RE = /[\u4e00-\u9fff]/;
+  let toastHost = null;
+
+  function showToast(text) {
+    if (toastHost) toastHost.remove();
+    toastHost = document.createElement('div');
+    toastHost.style.cssText = 'all:initial;position:fixed;right:16px;bottom:16px;z-index:2147483647;pointer-events:none;';
+    const box = document.createElement('div');
+    box.style.cssText =
+      'max-width:320px;padding:8px 12px;background:#b26a00;color:#fff;border-radius:6px;font:13px/1.4 system-ui,sans-serif';
+    box.textContent = text;
+    toastHost.attachShadow({ mode: 'open' }).appendChild(box);
+    document.documentElement.appendChild(toastHost);
+    setTimeout(() => {
+      if (toastHost) toastHost.remove();
+      toastHost = null;
+    }, 5000);
+  }
+
+  // Chrome often returns an empty voice list on the first call, so wait briefly for it to load.
+  function loadVoices() {
+    return new Promise((resolve) => {
+      const have = speechSynthesis.getVoices();
+      if (have.length) return resolve(have);
+      const done = () => resolve(speechSynthesis.getVoices());
+      speechSynthesis.addEventListener('voiceschanged', done, { once: true });
+      setTimeout(done, 1000);
+    });
+  }
+
+  async function speak(text) {
+    text = (text || '').trim();
+    if (!text || !('speechSynthesis' in window)) return;
+    const chinese = CJK_RE.test(text);
+    const lang = chinese ? 'zh-CN' : 'en-US';
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = lang;
+    const voices = await loadVoices();
+    const voice =
+      voices.find((v) => v.lang.replace('_', '-').toLowerCase() === lang.toLowerCase()) ||
+      voices.find((v) => v.lang.toLowerCase().startsWith(lang.slice(0, 2)));
+    if (voice) utter.voice = voice;
+    else if (chinese) {
+      return showToast(
+        'Máy chưa có giọng đọc tiếng Trung. Windows: Settings > Time & Language > Language > thêm Chinese (Simplified), cài Speech.'
+      );
+    }
+    speechSynthesis.cancel();
+    speechSynthesis.speak(utter);
+  }
+
+  // The sentence around a highlighted word: cut at 。！？!?.; or a line break on both sides.
+  function sentenceAround(mark) {
+    const block = mark.closest('p,li,td,th,h1,h2,h3,h4,h5,h6,blockquote,div') || mark.parentElement;
+    if (!block) return mark.textContent;
+    const before = document.createRange();
+    before.selectNodeContents(block);
+    before.setEndBefore(mark);
+    const after = document.createRange();
+    after.selectNodeContents(block);
+    after.setStartAfter(mark);
+    const END = /[。！？；!?;.\n]/;
+    const b = before.toString();
+    let i = b.length - 1;
+    while (i >= 0 && !END.test(b[i])) i--;
+    const a = after.toString();
+    let j = 0;
+    while (j < a.length && !END.test(a[j])) j++;
+    return (b.slice(i + 1) + mark.textContent + a.slice(0, j + 1)).trim();
+  }
+
+  // Hotkey: select text, press Alt+X to hear it.
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.code !== 'KeyX') return;
+      const text = String(window.getSelection() || '').trim();
+      if (!text) return;
+      e.preventDefault();
+      speak(text);
+    },
+    true
+  );
+
   // ---- Non-modal "add word" panel (Shadow DOM so page CSS can't break it) ----
   let panelHost = null;
 
@@ -229,7 +314,7 @@
       </style>
       <div class="box">
         <div class="title">${editing ? 'Sửa từ đã lưu' : 'Thêm vào Extension Vocab'}</div>
-        <label>Từ</label>
+        <label>Từ <button id="spk" type="button" title="Đọc (nội dung ô Từ)" style="padding:0 6px;margin-left:4px">🔊</button></label>
         <input id="w" type="text" />
         <label>Nghĩa</label>
         <textarea id="m" placeholder="Dán nghĩa vào đây (bạn có thể chuyển tab để copy)"></textarea>
@@ -291,6 +376,7 @@
       }
     }
 
+    $('spk').addEventListener('click', () => speak(wordEl.value));
     $('save').addEventListener('click', save);
     $('cancel').addEventListener('click', closePanel);
     if (editing) {
@@ -341,6 +427,14 @@
       if (e.button !== 0 || (panelHost && e.composedPath().includes(panelHost))) return;
       const mark = markAtPoint(e);
       if (!mark) return;
+      // Alt+click: read the word; Ctrl+Alt+click: read the whole sentence. Does not open the edit panel.
+      // (Shift is avoided on purpose: Yomitan uses it, and Shift+click also selects text.)
+      if (e.altKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        speak(e.ctrlKey ? sentenceAround(mark) : mark.textContent);
+        return;
+      }
       if (mark.closest('a[href], button, input, textarea, select, [contenteditable="true"]')) return;
       const sel = window.getSelection();
       if (sel && !sel.isCollapsed && String(sel).trim()) return;
