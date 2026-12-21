@@ -13,7 +13,8 @@
 
   const DEFAULT_SETTINGS = {
     highlightColor: '#ffe066',
-    disabledDomains: []
+    disabledDomains: [],
+    zhVoice: '' // name of the preferred Chinese voice; '' = automatic
   };
 
   function area(name) {

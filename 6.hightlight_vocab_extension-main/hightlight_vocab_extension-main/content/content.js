@@ -144,13 +144,13 @@
   const CJK_RE = /[\u4e00-\u9fff]/;
   let toastHost = null;
 
-  function showToast(text) {
+  function showToast(text, bg) {
     if (toastHost) toastHost.remove();
     toastHost = document.createElement('div');
     toastHost.style.cssText = 'all:initial;position:fixed;right:16px;bottom:16px;z-index:2147483647;pointer-events:none;';
     const box = document.createElement('div');
     box.style.cssText =
-      'max-width:320px;padding:8px 12px;background:#b26a00;color:#fff;border-radius:6px;font:13px/1.4 system-ui,sans-serif';
+      'max-width:320px;padding:8px 12px;background:' + (bg || '#b26a00') + ';color:#fff;border-radius:6px;font:13px/1.4 system-ui,sans-serif';
     box.textContent = text;
     toastHost.attachShadow({ mode: 'open' }).appendChild(box);
     document.documentElement.appendChild(toastHost);
@@ -179,15 +179,19 @@
     const utter = new SpeechSynthesisUtterance(text);
     utter.lang = lang;
     const voices = await loadVoices();
-    const voice =
-      voices.find((v) => v.lang.replace('_', '-').toLowerCase() === lang.toLowerCase()) ||
-      voices.find((v) => v.lang.toLowerCase().startsWith(lang.slice(0, 2)));
+    const sameLang = voices.filter((v) => v.lang.toLowerCase().startsWith(lang.slice(0, 2)));
+    const exact = sameLang.filter((v) => v.lang.replace('_', '-').toLowerCase() === lang.toLowerCase());
+    const pool = exact.length ? exact : sameLang;
+    // Chinese: the voice picked in Options, else prefer better-sounding Google / Online / Natural voices.
+    const chosen = chinese && settings.zhVoice ? pool.find((v) => v.name === settings.zhVoice) : null;
+    const voice = chosen || (chinese && pool.find((v) => /google|natural|online/i.test(v.name))) || pool[0];
     if (voice) utter.voice = voice;
     else if (chinese) {
       return showToast(
         'Máy chưa có giọng đọc tiếng Trung. Windows: Settings > Time & Language > Language > thêm Chinese (Simplified), cài Speech.'
       );
     }
+    showToast('🔊 Giọng: ' + (voice ? voice.name + ' (' + voice.lang + ')' : 'mặc định của trình duyệt'), '#2d7ff9');
     speechSynthesis.cancel();
     speechSynthesis.speak(utter);
   }

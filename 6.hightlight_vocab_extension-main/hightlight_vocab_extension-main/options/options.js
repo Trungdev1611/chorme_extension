@@ -56,6 +56,56 @@ saveBtn.addEventListener('click', async () => {
 
 load();
 
+// ---- Chinese voice picker ----
+const voiceEl = document.getElementById('zh-voice');
+const voiceListEl = document.getElementById('voice-list');
+const voiceStatusEl = document.getElementById('voice-status');
+
+function getVoicesWhenReady() {
+  return new Promise((resolve) => {
+    const have = speechSynthesis.getVoices();
+    if (have.length) return resolve(have);
+    const done = () => resolve(speechSynthesis.getVoices());
+    speechSynthesis.addEventListener('voiceschanged', done, { once: true });
+    setTimeout(done, 1500);
+  });
+}
+
+async function loadVoicePicker() {
+  const voices = await getVoicesWhenReady();
+  const zh = voices.filter((v) => v.lang.toLowerCase().startsWith('zh'));
+  const settings = await VocabStorage.getSettings();
+  voiceEl.innerHTML = '';
+  voiceEl.appendChild(new Option('Tự động', ''));
+  for (const v of zh) voiceEl.appendChild(new Option(`${v.name} (${v.lang})${v.localService ? '' : ' - online'}`, v.name));
+  voiceEl.value = settings.zhVoice || '';
+  if (voiceEl.value !== (settings.zhVoice || '')) voiceEl.value = ''; // saved voice not on this machine
+  voiceListEl.textContent = zh.length
+    ? `Tìm thấy ${zh.length} giọng tiếng Trung / ${voices.length} giọng tổng cộng.`
+    : `Không có giọng tiếng Trung nào (${voices.length} giọng tổng cộng). Cần cài Chinese (Simplified) ở Windows.`;
+  voiceListEl.className = 'status' + (zh.length ? '' : ' warn');
+}
+
+voiceEl.addEventListener('change', async () => {
+  await VocabStorage.saveSettings({ zhVoice: voiceEl.value });
+  voiceStatusEl.textContent = 'Đã lưu giọng.';
+  setTimeout(() => (voiceStatusEl.textContent = ''), 2000);
+});
+
+document.getElementById('voice-test-btn').addEventListener('click', () => {
+  const name = voiceEl.value;
+  const utter = new SpeechSynthesisUtterance('我喜欢学习汉语。');
+  utter.lang = 'zh-CN';
+  const voices = speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith('zh'));
+  const v = (name && voices.find((x) => x.name === name)) || voices.find((x) => /google|natural|online/i.test(x.name)) || voices[0];
+  if (v) utter.voice = v;
+  voiceStatusEl.textContent = v ? 'Đang đọc: ' + v.name : 'Không có giọng tiếng Trung.';
+  speechSynthesis.cancel();
+  speechSynthesis.speak(utter);
+});
+
+loadVoicePicker();
+
 createBtn.addEventListener('click', async () => {
   const token = tokenEl.value.trim();
   if (!token) return showStatus('Hãy dán token trước.', 'err');
