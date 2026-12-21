@@ -14,8 +14,17 @@
   function buildRegex(words) {
     if (!words.length) return null;
     const sorted = [...words].sort((a, b) => b.length - a.length);
-    const pattern = sorted.map(escapeRegExp).join('|');
-    return new RegExp(`\\b(${pattern})\\b`, 'gi');
+    // \b only works next to [A-Za-z0-9_]. Use it for edges that are Latin/digit (same behaviour as before),
+    // and skip it for edges that are CJK, otherwise Chinese words can never match.
+    const isWordChar = (ch) => /\w/.test(ch);
+    const pattern = sorted
+      .map((w) => {
+        const head = isWordChar(w[0]) ? '\\b' : '';
+        const tail = isWordChar(w[w.length - 1]) ? '\\b' : '';
+        return head + escapeRegExp(w) + tail;
+      })
+      .join('|');
+    return new RegExp(`(${pattern})`, 'gi');
   }
 
   function isDomainDisabled() {
