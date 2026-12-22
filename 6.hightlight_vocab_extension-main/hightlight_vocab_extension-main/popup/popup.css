@@ -57,6 +57,26 @@ body {
   gap: 8px;
 }
 
+.word-wrap {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+}
+
+.speak-btn {
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-size: 13px;
+  padding: 0 2px;
+  line-height: 1;
+}
+
+.speak-btn:hover {
+  transform: scale(1.2);
+}
+
 .date {
   color: #999;
   font-size: 11px;

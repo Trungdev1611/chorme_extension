@@ -92,12 +92,23 @@
     }
   }
 
+  // Roots waiting to be scanned. Remember every one: on busy pages (Gemini, ChatGPT...) a small mutation
+  // is often already queued, and a later full-page rescan (e.g. after saving a word) must not be dropped.
+  const pendingRoots = new Set();
+
   function scheduleHighlight(root) {
+    pendingRoots.add(root || document.body);
     if (scheduled) return;
     scheduled = true;
     const run = () => {
       scheduled = false;
-      highlightRoot(root || document.body);
+      const roots = [...pendingRoots];
+      pendingRoots.clear();
+      if (roots.includes(document.body)) {
+        highlightRoot(document.body);
+        return;
+      }
+      for (const r of roots) if (r.isConnected) highlightRoot(r);
     };
     if (typeof requestIdleCallback === 'function') {
       requestIdleCallback(run, { timeout: 1000 });
@@ -120,6 +131,11 @@
 
     const observer = new MutationObserver((mutations) => {
       for (const m of mutations) {
+        // Streaming pages (Gemini, ChatGPT) append text to an existing text node instead of adding nodes.
+        if (m.type === 'characterData') {
+          if (m.target.parentElement) scheduleHighlight(m.target.parentElement);
+          continue;
+        }
         for (const node of m.addedNodes) {
           if (node.nodeType === Node.ELEMENT_NODE) {
             scheduleHighlight(node);
@@ -129,7 +145,7 @@
         }
       }
     });
-    observer.observe(document.body, { childList: true, subtree: true });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
   }
 
   chrome.storage.onChanged.addListener(async (changes, area) => {

@@ -19,6 +19,31 @@ function formatDate(ts) {
   return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+// Reads a Chinese word with the voice chosen in options (same rules as the review page).
+async function speakChinese(text) {
+  if (!('speechSynthesis' in window)) return;
+  let voices = speechSynthesis.getVoices();
+  if (!voices.length) {
+    voices = await new Promise((resolve) => {
+      speechSynthesis.addEventListener('voiceschanged', () => resolve(speechSynthesis.getVoices()), { once: true });
+      setTimeout(() => resolve(speechSynthesis.getVoices()), 1000);
+    });
+  }
+  const settings = await VocabStorage.getSettings();
+  const zh = voices.filter((v) => v.lang.toLowerCase().startsWith('zh'));
+  const exact = zh.filter((v) => v.lang.replace('_', '-').toLowerCase() === 'zh-cn');
+  const pool = exact.length ? exact : zh;
+  const voice =
+    (settings.zhVoice && pool.find((v) => v.name === settings.zhVoice)) ||
+    pool.find((v) => /google|natural|online/i.test(v.name)) ||
+    pool[0];
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.lang = 'zh-CN';
+  if (voice) utter.voice = voice;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(utter);
+}
+
 function render(filter = '') {
   const q = filter.trim().toLowerCase();
   const filtered = vocabEntries.filter(
@@ -51,7 +76,18 @@ function render(filter = '') {
 
     const wordRow = document.createElement('div');
     wordRow.className = 'word-row';
-    wordRow.appendChild(wordEl);
+    const wordWrap = document.createElement('span');
+    wordWrap.className = 'word-wrap';
+    wordWrap.appendChild(wordEl);
+    if (VocabStorage.isChinese(entry)) {
+      const spk = document.createElement('button');
+      spk.className = 'speak-btn';
+      spk.textContent = '🔊';
+      spk.title = 'Nghe phát âm';
+      spk.addEventListener('click', () => speakChinese(entry.word));
+      wordWrap.appendChild(spk);
+    }
+    wordRow.appendChild(wordWrap);
     wordRow.appendChild(dateEl);
 
     info.appendChild(wordRow);
