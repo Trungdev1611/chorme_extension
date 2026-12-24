@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<title>Game đoán chữ Hán - Extension Vocab</title>
+<link rel="stylesheet" href="game.css" />
+</head>
+<body>
+  <main>
+    <section id="start">
+      <h1>Game đoán chữ Hán</h1>
+      <p class="lead">Nghe âm và xem nghĩa, rồi chọn <b>chữ Hán đúng</b> trong 4 lựa chọn.</p>
+      <div class="row">
+        <label>Loại câu hỏi
+          <select id="kind">
+            <option value="word">Từ: nghe + nghĩa → chọn chữ Hán (từ bạn đã lưu)</option>
+            <option value="sent">Câu: nghe + nghĩa → chọn câu tiếng Trung (câu HSK)</option>
+          </select>
+        </label>
+      </div>
+      <div class="row">
+        <label>Mức độ
+          <select id="diff">
+            <option value="easy">Dễ</option>
+            <option value="mid">Vừa</option>
+          </select>
+        </label>
+        <div id="diff-note" class="note"></div>
+      </div>
+      <div id="sent-opts" hidden>
+        <div class="row">
+          <label><input type="checkbox" id="srcA" /> Nguồn A (HSK 3.0)</label>
+          <label><input type="checkbox" id="srcB" /> Nguồn B (bộ cũ, cấp kém tin cậy)</label>
+        </div>
+        <div class="row">Cấp: <span id="levels"></span></div>
+      </div>
+      <div id="info" class="info"></div>
+      <div class="row">
+        <label>Số câu mỗi lượt <input type="number" id="count" min="3" max="50" /></label>
+      </div>
+      <button id="play-btn" class="primary" type="button">Bắt đầu</button>
+      <h2>Hay nhầm</h2>
+      <p class="note">Các cặp chữ bạn đã chọn nhầm nhiều nhất. Nhìn kỹ nét khác nhau giữa hai chữ.</p>
+      <div id="confusions"></div>
+    </section>
+
+    <section id="play" hidden>
+      <div class="topbar">
+        <button id="quit" type="button">← Thoát</button>
+        <span id="progress"></span>
+        <span id="streak"></span>
+      </div>
+      <div class="label">Nghĩa</div>
+      <div id="meaning" class="meaning"></div>
+      <div class="tools">
+        <button id="speak" type="button" title="Nghe lại (phím P)">🔊 Nghe lại</button>
+        <button id="orig" type="button" title="Giọng gốc của bộ dữ liệu (phím O). Cần mạng, chỉ câu nguồn A">🎧 Giọng gốc</button>
+        <button id="py-toggle" type="button">Gợi ý pinyin</button>
+      </div>
+      <div id="audio-msg" class="audio-msg"></div>
+      <div id="py-hint" class="pyhint" hidden></div>
+      <div id="options" class="options"></div>
+      <div id="feedback" class="feedback" hidden>
+        <div id="verdict" class="verdict"></div>
+        <div id="compare" class="compare"></div>
+        <div id="fb-info" class="fb-info"></div>
+        <button id="next" class="primary" type="button">Tiếp (Enter)</button>
+      </div>
+      <div class="hint">Phím tắt: 1–4 chọn đáp án · P nghe lại · O giọng gốc · Enter tiếp tục</div>
+    </section>
+
+    <section id="end" hidden>
+      <h2 id="end-title"></h2>
+      <p id="end-score"></p>
+      <div id="end-wrong"></div>
+      <div class="actions">
+        <button id="again" class="primary" type="button">Chơi lại</button>
+        <button id="home" type="button">← Về màn hình đầu</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="../lib/pinyin-pro.js"></script>
+  <script src="../lib/storage.js"></script>
+  <script src="../sentences/diff.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

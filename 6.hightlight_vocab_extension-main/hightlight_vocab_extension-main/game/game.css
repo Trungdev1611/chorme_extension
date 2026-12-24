@@ -1,0 +1,71 @@
+[hidden] { display: none !important; }
+body { margin: 0; background: #f4f5f7; color: #222; font: 15px system-ui, sans-serif; }
+main { max-width: 600px; margin: 32px auto; padding: 24px; background: #fff; border-radius: 12px; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1); }
+h1 { margin: 0 0 8px; font-size: 22px; }
+h2 { margin: 24px 0 4px; font-size: 16px; }
+.lead { color: #555; margin: 0 0 12px; }
+.info { margin: 12px 0; padding: 10px 12px; background: #f6f8fb; border-radius: 6px; font-size: 14px; }
+.row { margin: 12px 0; }
+.note { font-size: 12px; color: #888; margin: 0 0 8px; }
+input[type="number"] { width: 70px; font: 14px system-ui, sans-serif; padding: 4px 6px; }
+button { padding: 8px 16px; border: 1px solid #bbb; border-radius: 6px; background: #f5f5f5; cursor: pointer; font: 14px system-ui, sans-serif; }
+button.primary { background: #2d7ff9; border-color: #2d7ff9; color: #fff; }
+button:disabled { opacity: 0.5; cursor: default; }
+.topbar { display: flex; gap: 16px; align-items: center; font-size: 13px; color: #555; margin-bottom: 12px; }
+.topbar #progress { margin-right: auto; font-weight: 600; }
+.topbar button { padding: 4px 10px; font-size: 12px; }
+#streak { color: #b26a00; font-weight: 600; }
+.label { text-align: center; font-size: 12px; color: #888; }
+.meaning { text-align: center; font-size: 26px; line-height: 1.4; margin: 6px 0 12px; min-height: 36px; }
+.tools { text-align: center; margin-bottom: 6px; }
+.tools button { padding: 4px 12px; margin: 0 4px; font-size: 13px; }
+.pyhint { text-align: center; color: #555; margin-bottom: 8px; }
+.options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 0; }
+.opt {
+  position: relative;
+  padding: 22px 8px;
+  border: 2px solid #d0d5dd;
+  border-radius: 10px;
+  background: #fff;
+  font-size: 44px;
+  line-height: 1.2;
+  font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Noto Sans SC", sans-serif;
+  cursor: pointer;
+}
+.opt:hover:not(:disabled) { border-color: #2d7ff9; background: #f3f8ff; }
+.opt .key { position: absolute; top: 4px; left: 8px; font: 12px system-ui, sans-serif; color: #999; }
+.opt.right { border-color: #2e7d32; background: #e8f5e9; }
+.opt.wrong { border-color: #c62828; background: #ffebee; }
+.opt:disabled { opacity: 1; cursor: default; }
+.feedback { text-align: center; margin-top: 8px; }
+.verdict { font-size: 18px; font-weight: 700; margin-bottom: 6px; }
+.verdict.ok { color: #2e7d32; }
+.verdict.no { color: #c62828; }
+.compare { display: flex; gap: 24px; justify-content: center; align-items: flex-start; margin: 6px 0; }
+.compare .col { text-align: center; }
+.compare .big { font-size: 64px; line-height: 1.2; font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
+.compare .cap { font-size: 12px; color: #777; }
+.compare .col.right .big { color: #2e7d32; }
+.compare .col.wrong .big { color: #c62828; }
+.fb-info { color: #555; margin: 6px 0 12px; }
+.hint { margin-top: 12px; font-size: 12px; color: #888; text-align: center; }
+.conf { display: flex; gap: 12px; align-items: center; padding: 6px 0; border-bottom: 1px solid #eee; }
+.conf .pair { font-size: 24px; font-family: "Microsoft YaHei", "PingFang SC", sans-serif; min-width: 130px; }
+.conf .py { color: #777; font-size: 13px; flex: 1; }
+.conf .n { color: #c62828; font-weight: 600; }
+#end { text-align: center; }
+#end .actions { margin: 16px 0; }
+#end .actions button { margin: 4px; }
+#end-wrong { text-align: left; margin-top: 12px; }
+
+select { font: 14px system-ui, sans-serif; padding: 4px 6px; }
+#sent-opts label { margin-right: 14px; }
+#levels label { margin-right: 10px; }
+.audio-msg { text-align: center; font-size: 12px; color: #b26a00; }
+.audio-msg:empty { display: none; }
+.options.sent { grid-template-columns: 1fr; }
+.options.sent .opt { font-size: 24px; padding: 18px 12px 18px 30px; text-align: left; line-height: 1.5; }
+.sdiff { text-align: left; font-size: 20px; line-height: 1.6; margin: 8px 0; }
+.sdiff .lbl { display: inline-block; width: 64px; font-size: 12px; color: #888; }
+.sdiff .bad { background: #ffd6d6; color: #b71c1c; border-radius: 3px; }
+.sdiff .miss { color: #b71c1c; text-decoration: underline wavy #b71c1c; text-underline-offset: 4px; }

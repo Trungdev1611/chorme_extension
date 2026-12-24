@@ -163,6 +163,11 @@ async function updateReviewButton() {
   reviewBtn.title = st.total ? '' : 'Chưa có từ tiếng Trung nào';
 }
 
+document.getElementById('game-btn').addEventListener('click', () => {
+  chrome.tabs.create({ url: chrome.runtime.getURL('game/game.html') });
+  window.close();
+});
+
 document.getElementById('sent-btn').addEventListener('click', () => {
   chrome.tabs.create({ url: chrome.runtime.getURL('sentences/sentences.html') });
   window.close();
