@@ -134,6 +134,7 @@
   // ---- Flashcards (Chinese words only). Progress lives on the record: record.srs = {interval, nextReview, lapses, reps} ----
   const CJK_RE = /[\u4e00-\u9fff]/;
   const NEW_PER_DAY = 10;
+  const RECENT_DAYS = 2; // only cards from today + yesterday count as "to study now"; older ones are opt-in
   const REVIEW_DAY_KEY = 'reviewDay';
 
   function isChinese(record) {
@@ -157,15 +158,38 @@
     return next;
   }
 
+  // Start of the oldest day that still counts as "recent" (RECENT_DAYS = 2 -> start of yesterday).
+  function recentCutoff() {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() - (RECENT_DAYS - 1));
+    return d.getTime();
+  }
+
   // Cards to study now: due = already learned and due; fresh = never studied, limited per day.
+  // To keep the backlog small only "recent" cards are queued (dueRecent / freshToday, counted in `count`):
+  //  - dueRecent: due with nextReview in the last RECENT_DAYS days. dueOld = older overdue cards, never dropped,
+  //    the review page offers them behind a button.
+  //  - freshToday: new words saved in the last RECENT_DAYS days. After the user asks for "more" (day.extra > 0)
+  //    older never-studied words are used too, so they stay reachable.
   async function getReviewState() {
     const all = Object.values(await getAllVocab()).filter(isChinese);
     const now = Date.now();
+    const cutoff = recentCutoff();
     const due = all.filter((r) => r.srs && r.srs.nextReview <= now).sort((a, b) => a.srs.nextReview - b.srs.nextReview);
+    const dueRecent = due.filter((r) => r.srs.nextReview >= cutoff);
+    const dueOld = due.filter((r) => r.srs.nextReview < cutoff);
     const fresh = all.filter((r) => !r.srs).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+    const freshRecent = fresh.filter((r) => (r.createdAt || 0) >= cutoff);
     const day = await getReviewDay();
     const allowed = Math.max(0, NEW_PER_DAY + (day.extra || 0) - day.count);
-    return { due, fresh, allowed, freshToday: fresh.slice(0, allowed), total: all.length };
+    const pool = day.extra ? freshRecent.concat(fresh.filter((r) => (r.createdAt || 0) < cutoff)) : freshRecent;
+    const freshToday = pool.slice(0, allowed);
+    return {
+      due, dueRecent, dueOld, fresh, allowed, freshToday,
+      count: dueRecent.length + freshToday.length,
+      total: all.length
+    };
   }
 
   // Save progress on an existing live record only.
@@ -290,6 +314,7 @@
     updateReviewDay,
     saveSrs,
     NEW_PER_DAY,
+    RECENT_DAYS,
     stamp,
     DEFAULT_SETTINGS
   };

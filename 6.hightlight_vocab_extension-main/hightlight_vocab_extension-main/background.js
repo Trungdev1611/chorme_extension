@@ -26,6 +26,23 @@ function setupAlarms() {
   chrome.alarms.create(ALARM_PERIODIC, { delayInMinutes: 1, periodInMinutes: 15 });
 }
 
+// Badge on the toolbar icon = number of Chinese cards to study right now (recent due + new words for today).
+async function updateBadge() {
+  try {
+    const n = (await VocabStorage.getReviewState()).count;
+    await chrome.action.setBadgeText({ text: n ? (n > 99 ? '99+' : String(n)) : '' });
+    if (n) await chrome.action.setBadgeBackgroundColor({ color: '#d93025' });
+  } catch (e) {
+    /* storage not ready; the next trigger will retry */
+  }
+}
+
+let badgeTimer = null;
+function scheduleBadge() {
+  clearTimeout(badgeTimer);
+  badgeTimer = setTimeout(updateBadge, 500); // many writes in a row (a review session) = one update
+}
+
 async function boot() {
   try {
     await VocabStorage.migrateFromSync();
@@ -33,7 +50,8 @@ async function boot() {
     /* retried on next start */
   }
   setupAlarms();
-  runSync();
+  updateBadge();
+  runSync().then(updateBadge); // sync may bring in words/progress from the other machine
 }
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -48,14 +66,14 @@ chrome.runtime.onInstalled.addListener(() => {
 chrome.runtime.onStartup.addListener(boot);
 
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === ALARM_PUSH || alarm.name === ALARM_PERIODIC) runSync();
+  if (alarm.name === ALARM_PUSH || alarm.name === ALARM_PERIODIC) runSync().then(updateBadge);
 });
 
 // Debounced push: any vocab change restarts a 30s timer, so a burst of saves = one request.
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && VocabStorage.isVocabChange(changes)) {
-    chrome.alarms.create(ALARM_PUSH, { delayInMinutes: 0.5 });
-  }
+  if (area !== 'local') return;
+  if (VocabStorage.isVocabChange(changes)) chrome.alarms.create(ALARM_PUSH, { delayInMinutes: 0.5 });
+  if (VocabStorage.isVocabChange(changes) || changes.reviewDay) scheduleBadge();
 });
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {

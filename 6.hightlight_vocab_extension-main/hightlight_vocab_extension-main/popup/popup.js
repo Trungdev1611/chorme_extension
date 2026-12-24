@@ -122,8 +122,8 @@ async function loadAndRender() {
 
 async function updateReviewButton() {
   const st = await VocabStorage.getReviewState();
-  const n = st.due.length + st.freshToday.length;
-  reviewBtn.textContent = n ? `Ôn tập tiếng Trung (${n} thẻ)` : 'Ôn tập tiếng Trung';
+  const n = st.count;
+  reviewBtn.textContent = n ? `Học ngay ${n} thẻ` : 'Ôn tập tiếng Trung';
   reviewBtn.disabled = !st.total;
   reviewBtn.title = st.total ? '' : 'Chưa có từ tiếng Trung nào';
 }

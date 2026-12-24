@@ -7,6 +7,7 @@
   const meaningInEl = $('meaning-input');
 
   let queue = [];
+  let includeOld = false; // true after the user asks for cards overdue by more than RECENT_DAYS days
   let current = null;
   let revealed = false;
   let busy = false;
@@ -339,6 +340,17 @@
 
     const actions = $('done-actions');
     actions.innerHTML = '';
+    if (state.dueOld.length && !includeOld) {
+      const ob = document.createElement('button');
+      ob.className = 'primary';
+      ob.style.marginRight = '8px';
+      ob.textContent = `Ôn thêm ${state.dueOld.length} thẻ cũ (quá hạn hơn ${VocabStorage.RECENT_DAYS} ngày)`;
+      ob.addEventListener('click', () => {
+        includeOld = true;
+        start();
+      });
+      actions.appendChild(ob);
+    }
     if (state.fresh.length) {
       const more = Math.min(VocabStorage.NEW_PER_DAY, state.fresh.length);
       const b = document.createElement('button');
@@ -364,7 +376,7 @@
   async function start() {
     settings = await VocabStorage.getSettings();
     const state = await VocabStorage.getReviewState();
-    queue = state.due.concat(state.freshToday);
+    queue = (includeOld ? state.due : state.dueRecent).concat(state.freshToday);
     next();
   }
 
