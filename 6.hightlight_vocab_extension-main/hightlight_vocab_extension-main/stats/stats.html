@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<title>Thời gian đã học - Extension Vocab</title>
+<link rel="stylesheet" href="stats.css" />
+</head>
+<body>
+  <main>
+    <h1>Thời gian đã học</h1>
+    <p class="note">Chỉ tính lúc bạn thật sự đang làm việc trên các trang Ôn tập, Luyện câu, Game (tab đang mở, cửa sổ đang chọn, và bạn có thao tác trong vòng 1 phút). Số liệu của các máy được cộng dồn qua Gist (đồng bộ 15 phút một lần).</p>
+    <p class="note" id="machines"></p>
+
+    <div class="cards">
+      <div class="card"><div class="n" id="today">0</div><div class="l">Hôm nay</div></div>
+      <div class="card"><div class="n" id="week">0</div><div class="l">7 ngày qua</div></div>
+      <div class="card"><div class="n" id="month">0</div><div class="l">30 ngày qua</div></div>
+      <div class="card"><div class="n" id="avg">0</div><div class="l">Trung bình / ngày có học</div></div>
+    </div>
+    <div class="cards">
+      <div class="card"><div class="n" id="days">0</div><div class="l">Số ngày có học (30 ngày)</div></div>
+      <div class="card"><div class="n" id="streak">0</div><div class="l">Chuỗi ngày liên tiếp</div></div>
+      <div class="card"><div class="n" id="total">0</div><div class="l">Tổng từ trước đến nay</div></div>
+    </div>
+
+    <h2>14 ngày gần nhất</h2>
+    <div id="chart" class="chart"></div>
+    <div class="legend">
+      <span><i class="c-review"></i> Ôn tập</span>
+      <span><i class="c-sentences"></i> Luyện câu</span>
+      <span><i class="c-game"></i> Game</span>
+    </div>
+
+    <h2>Theo từng phần (30 ngày)</h2>
+    <div id="byfeature" class="byfeature"></div>
+
+    <h2>Từng ngày</h2>
+    <table id="table"><thead><tr><th>Ngày</th><th>Ôn tập</th><th>Luyện câu</th><th>Game</th><th>Tổng</th></tr></thead><tbody></tbody></table>
+  </main>
+  <script src="../lib/studytime.js"></script>
+  <script src="stats.js"></script>
+</body>
+</html>

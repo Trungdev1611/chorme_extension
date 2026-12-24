@@ -168,6 +168,11 @@ document.getElementById('game-btn').addEventListener('click', () => {
   window.close();
 });
 
+document.getElementById('stats-btn').addEventListener('click', () => {
+  chrome.tabs.create({ url: chrome.runtime.getURL('stats/stats.html') });
+  window.close();
+});
+
 document.getElementById('sent-btn').addEventListener('click', () => {
   chrome.tabs.create({ url: chrome.runtime.getURL('sentences/sentences.html') });
   window.close();

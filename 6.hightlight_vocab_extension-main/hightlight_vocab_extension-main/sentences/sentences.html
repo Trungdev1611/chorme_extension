@@ -88,6 +88,21 @@
         <div class="legend"><span class="bad">đỏ nền</span> = bạn gõ thừa hoặc khác · <span class="miss">đỏ gạch chân</span> = đáp án có mà bạn thiếu. Đúng hay sai do bạn tự chấm.</div>
         <div id="extra" class="extra"></div>
         <div id="tokens" class="tokens"></div>
+        <div id="speak-box" class="speakbox" hidden>
+          <div class="sb-title">🎤 Đọc theo (luyện nói)</div>
+          <div class="sb-row">
+            <button id="rec-btn" type="button">🎤 Ghi âm &amp; chấm</button>
+            <button id="own-btn" type="button" hidden>▶ Nghe của bạn</button>
+            <button id="cmp-btn" type="button" hidden>🔁 Gốc rồi của bạn</button>
+          </div>
+          <div id="rec-msg" class="audio-msg"></div>
+          <div id="rec-result" hidden>
+            <div class="line"><span class="lbl">Chrome nghe</span><div id="rec-heard" class="txt"></div></div>
+            <div class="line"><span class="lbl">Câu đúng</span><div id="rec-ref" class="txt"></div></div>
+            <div id="rec-sim" class="sim"></div>
+            <div class="legend">Chrome chỉ cho biết nó có <b>hiểu</b> bạn không, không chỉ ra sai thanh nào. Nó có thể ghi số (3) thay cho chữ (三).</div>
+          </div>
+        </div>
         <div class="grades" id="grades"></div>
         <div class="hint">Phím tắt: 1 Quên · 2 Khó · 3 Được · 4 Dễ · P nghe (trình duyệt) · O nghe giọng gốc</div>
       </div>
@@ -102,7 +117,9 @@
 
   <script src="../lib/pinyin-pro.js"></script>
   <script src="../lib/storage.js"></script>
+  <script src="../lib/studytime.js"></script>
   <script src="diff.js"></script>
+  <script src="speak.js"></script>
   <script src="sentences.js"></script>
 </body>
 </html>

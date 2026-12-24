@@ -1,4 +1,5 @@
 (function () {
+  StudyTime.start('review');
   const DAY = 86400000;
   const $ = (id) => document.getElementById(id);
   const strictEl = $('strict');

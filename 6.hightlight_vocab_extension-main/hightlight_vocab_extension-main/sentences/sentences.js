@@ -1,4 +1,5 @@
 (function () {
+  StudyTime.start('sentences');
   const $ = (id) => document.getElementById(id);
   const local = chrome.storage.local;
   const sget = (k) => new Promise((r) => local.get(k, r));
@@ -344,6 +345,7 @@
     cardLang = pickLang(current);
     show('card');
     $('result').hidden = true;
+    SpeakPractice.stop();
     $('reveal').hidden = false;
     $('input').hidden = false;
     $('input').value = '';
@@ -448,6 +450,7 @@
     $('result').hidden = false;
     $('input').blur();
     setTools(true, false); // after the answer, the sentence can be played in every mode
+    SpeakPractice.reset(current.zh, current.src === 'A' ? AUDIO_BASE + current.id + '.mp3' : null);
     if (cfg.autospeak && !MODES[cfg.dir].listen) speak(current.zh);
   }
 

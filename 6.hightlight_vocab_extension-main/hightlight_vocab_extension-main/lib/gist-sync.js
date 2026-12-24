@@ -4,6 +4,7 @@
 (function (global) {
   const FILE = 'vocab.json';
   const SENT_FILE = 'sentences.json'; // sentence-practice progress, kept in its own file so vocab sync never depends on it
+  const STUDY_FILE = 'study.json'; // study-time log: one entry per machine, each machine only writes its own
   const API = 'https://api.github.com';
 
   function authHeaders(token) {
@@ -51,14 +52,23 @@
         sentError = 'sentences.json trong Gist bị lỗi, bỏ qua tiến độ luyện câu';
       }
     }
-    return { words, sentences, sentError };
+    let study = {}; // {machineId: {day: {feature: seconds}}}; null when the file is broken (never blocks vocab sync)
+    if (files[STUDY_FILE]) {
+      try {
+        study = (await readFile(files[STUDY_FILE])).machines || {};
+      } catch (e) {
+        study = null;
+      }
+    }
+    return { words, sentences, sentError, study };
   }
 
   // Only the files that are behind are sent.
-  async function pushRemote(cfg, { words, sentences }) {
+  async function pushRemote(cfg, { words, sentences, study }) {
     const files = {};
     if (words) files[FILE] = { content: JSON.stringify({ version: 1, words }) };
     if (sentences) files[SENT_FILE] = { content: JSON.stringify({ version: 1, items: sentences }) };
+    if (study) files[STUDY_FILE] = { content: JSON.stringify({ version: 1, machines: study }) };
     await api(`/gists/${cfg.gistId}`, cfg.token, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -108,6 +118,27 @@
     return { merged, toLocal, remoteBehind };
   }
 
+  const lget = (k) => new Promise((r) => chrome.storage.local.get(k, (d) => r(d || {})));
+  const lset = (o) => new Promise((r) => chrome.storage.local.set(o, r));
+
+  // Study time: my own days go up under my machine id; the other machines' entries come down into "study:others".
+  // Returns the machines map to push, or null when the remote copy of mine is already current.
+  async function syncStudy(remoteStudy) {
+    if (!remoteStudy) return null;
+    const d = await lget(['study:days', 'study:machine']);
+    let id = d['study:machine'];
+    if (!id) {
+      id = 'm' + Math.random().toString(36).slice(2, 10);
+      await lset({ 'study:machine': id });
+    }
+    const mine = d['study:days'] || {};
+    const others = Object.assign({}, remoteStudy);
+    delete others[id];
+    await lset({ 'study:others': others });
+    if (JSON.stringify(remoteStudy[id] || {}) === JSON.stringify(mine) || !Object.keys(mine).length) return null;
+    return Object.assign({}, others, { [id]: mine });
+  }
+
   let running = null;
 
   function sync() {
@@ -134,8 +165,14 @@
           sentMerged = sm.merged;
         }
 
-        if (remoteBehind || sentBehind) {
-          await pushRemote(cfg, { words: remoteBehind ? merged : null, sentences: sentBehind ? sentMerged : null });
+        let studyPush = null;
+        try {
+          studyPush = await syncStudy(remote.study);
+        } catch (e) {
+          studyPush = null;
+        }
+        if (remoteBehind || sentBehind || studyPush) {
+          await pushRemote(cfg, { words: remoteBehind ? merged : null, sentences: sentBehind ? sentMerged : null, study: studyPush });
         }
         const pushed = remoteBehind || sentBehind;
         const result = { skipped: false, pulled, pushed, sentPulled };

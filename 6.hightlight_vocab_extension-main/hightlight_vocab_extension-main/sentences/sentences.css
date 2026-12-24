@@ -99,3 +99,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 .audio-msg { text-align: center; font-size: 12px; color: #b26a00; min-height: 0; margin-bottom: 4px; }
 .audio-msg:empty { display: none; }
 .prompt.listen { font-size: 26px; color: #777; }
+
+.speakbox { margin: 14px 0; padding: 10px 12px; border: 1px dashed #9ca3af; border-radius: 10px; background: #fafafa; }
+.speakbox .sb-title { font-weight: 600; margin-bottom: 6px; }
+.speakbox .sb-row button { margin: 0 6px 6px 0; padding: 4px 12px; }

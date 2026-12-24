@@ -1,4 +1,5 @@
 (function () {
+  StudyTime.start('game');
   const $ = (id) => document.getElementById(id);
   const local = chrome.storage.local;
   const sget = (k) => new Promise((r) => local.get(k, r));
