@@ -1,0 +1,96 @@
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  background: #f4f5f7;
+  color: #222;
+  font: 15px system-ui, sans-serif;
+}
+main {
+  max-width: 640px;
+  margin: 32px auto;
+  padding: 24px;
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
+}
+h1 { margin: 0 0 16px; font-size: 20px; }
+.row { margin: 14px 0; }
+.lbl { font-weight: 600; margin-bottom: 4px; }
+.note { margin-left: 8px; font-size: 12px; color: #888; }
+select, input[type="number"] { font: 14px system-ui, sans-serif; padding: 4px 6px; }
+input[type="number"] { width: 70px; }
+label.src { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; cursor: pointer; }
+label.src small { color: #666; }
+#levels label { margin-right: 12px; cursor: pointer; }
+.counts { margin: 16px 0; padding: 10px 12px; background: #f6f8fb; border-radius: 6px; font-size: 14px; }
+button {
+  padding: 8px 16px;
+  border: 1px solid #bbb;
+  border-radius: 6px;
+  background: #f5f5f5;
+  cursor: pointer;
+  font: 14px system-ui, sans-serif;
+}
+button.primary { background: #2d7ff9; border-color: #2d7ff9; color: #fff; }
+button:disabled { opacity: 0.5; cursor: default; }
+
+.topbar { display: flex; gap: 16px; align-items: center; font-size: 13px; color: #555; margin-bottom: 10px; }
+.topbar #progress { margin-right: auto; font-weight: 600; }
+.topbar button { padding: 4px 10px; font-size: 12px; }
+.meta { font-size: 12px; color: #888; text-align: center; }
+.badge {
+  display: block;
+  width: fit-content;
+  margin: 8px auto 2px;
+  padding: 5px 16px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+  background: #2d7ff9;
+}
+.badge.zh { background: #c62828; }
+.badge.en { background: #2d7ff9; }
+.badge.vi { background: #2e7d32; }
+.badge-sub { text-align: center; font-size: 12px; color: #777; margin-bottom: 10px; }
+.prompt { font-size: 24px; line-height: 1.5; text-align: center; margin: 12px 0 8px; }
+.prompt.zh { font-size: 34px; font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif; }
+.tools { text-align: center; margin-bottom: 6px; }
+.tools button { padding: 4px 12px; margin: 0 4px; }
+.pyhint { text-align: center; color: #555; margin-bottom: 8px; }
+#input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  margin: 10px 0;
+  border: 1px solid #bbb;
+  border-radius: 6px;
+  font: 18px "Microsoft YaHei", system-ui, sans-serif;
+  resize: vertical;
+}
+#reveal { display: block; margin: 0 auto; }
+.line { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0; }
+.line .lbl { width: 56px; flex-shrink: 0; font-size: 12px; color: #888; padding-top: 5px; margin: 0; font-weight: 400; }
+.txt { flex: 1; font-size: 20px; line-height: 1.6; word-break: break-word; }
+.txt .bad { background: #ffd6d6; color: #b71c1c; border-radius: 3px; }
+.txt .miss { color: #b71c1c; text-decoration: underline wavy #b71c1c; text-underline-offset: 4px; }
+.legend .bad { background: #ffd6d6; color: #b71c1c; padding: 0 3px; border-radius: 3px; }
+.legend .miss { color: #b71c1c; text-decoration: underline wavy #b71c1c; }
+.sim { font-weight: 600; margin: 4px 0; }
+.legend { font-size: 12px; color: #888; margin-bottom: 10px; }
+.extra { font-size: 14px; color: #444; margin: 8px 0; line-height: 1.6; }
+.extra .py { color: #666; }
+.tokens { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 14px; }
+.tokens span { border: 1px solid #e0e0e0; border-radius: 6px; padding: 3px 8px; font-size: 13px; background: #fafafa; }
+.tokens b { font-size: 16px; margin-right: 4px; }
+.grades { display: flex; gap: 8px; justify-content: center; }
+.grades button { flex: 1; display: flex; flex-direction: column; gap: 2px; padding: 10px 6px; }
+.grades small { font-size: 11px; color: #666; }
+.g0 { border-color: #c62828; color: #c62828; }
+.g1 { border-color: #b26a00; color: #b26a00; }
+.g2 { border-color: #2e7d32; color: #2e7d32; }
+.g3 { border-color: #2d7ff9; color: #2d7ff9; }
+.hint { margin-top: 10px; font-size: 12px; color: #888; text-align: center; }
+#done { text-align: center; }
+#done-actions { margin: 16px 0; }
+#done-actions button { margin: 4px; }

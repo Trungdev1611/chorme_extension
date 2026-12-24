@@ -3,6 +3,7 @@
 // Needs lib/storage.js loaded first. Used by background.js and options page.
 (function (global) {
   const FILE = 'vocab.json';
+  const SENT_FILE = 'sentences.json'; // sentence-practice progress, kept in its own file so vocab sync never depends on it
   const API = 'https://api.github.com';
 
   function authHeaders(token) {
@@ -29,22 +30,39 @@
     return res.json();
   }
 
-  async function fetchRemote(cfg) {
-    const gist = await api(`/gists/${cfg.gistId}`, cfg.token);
-    const file = gist.files && gist.files[FILE];
-    if (!file) return {};
+  async function readFile(file) {
     let text = file.content;
     if (file.truncated) text = await (await fetch(file.raw_url)).text();
-    const data = JSON.parse(text || '{}');
-    return data.words || {};
+    return JSON.parse(text || '{}');
   }
 
-  async function pushRemote(cfg, words) {
-    const content = JSON.stringify({ version: 1, words });
+  // Returns {words, sentences, sentError}. A broken sentences.json must not stop vocab sync: it is skipped (sentences = null).
+  async function fetchRemote(cfg) {
+    const gist = await api(`/gists/${cfg.gistId}`, cfg.token);
+    const files = gist.files || {};
+    const words = files[FILE] ? (await readFile(files[FILE])).words || {} : {};
+    let sentences = {};
+    let sentError = '';
+    if (files[SENT_FILE]) {
+      try {
+        sentences = (await readFile(files[SENT_FILE])).items || {};
+      } catch (e) {
+        sentences = null;
+        sentError = 'sentences.json trong Gist bị lỗi, bỏ qua tiến độ luyện câu';
+      }
+    }
+    return { words, sentences, sentError };
+  }
+
+  // Only the files that are behind are sent.
+  async function pushRemote(cfg, { words, sentences }) {
+    const files = {};
+    if (words) files[FILE] = { content: JSON.stringify({ version: 1, words }) };
+    if (sentences) files[SENT_FILE] = { content: JSON.stringify({ version: 1, items: sentences }) };
     await api(`/gists/${cfg.gistId}`, cfg.token, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ files: { [FILE]: { content } } })
+      body: JSON.stringify({ files })
     });
   }
 
@@ -63,8 +81,8 @@
     return (await res.json()).id;
   }
 
-  function merge(local, remote) {
-    const stamp = VocabStorage.stamp;
+  function merge(local, remote, stamp) {
+    stamp = stamp || VocabStorage.stamp;
     const merged = {};
     const toLocal = {};
     let remoteBehind = false;
@@ -100,12 +118,30 @@
       try {
         const remote = await fetchRemote(cfg);
         const local = await VocabStorage.getAllRecords();
-        const { merged, toLocal, remoteBehind } = merge(local, remote);
+        const { merged, toLocal, remoteBehind } = merge(local, remote.words);
         const pulled = Object.keys(toLocal).length;
         if (pulled) await VocabStorage.putRecords(toLocal);
-        if (remoteBehind) await pushRemote(cfg, merged);
-        const result = { skipped: false, pulled, pushed: remoteBehind };
-        await VocabStorage.setSyncStatus({ at: Date.now(), ok: true, pulled, pushed: remoteBehind });
+
+        // Sentence progress: newest `last` wins per sentence.
+        let sentPulled = 0;
+        let sentBehind = false;
+        let sentMerged = null;
+        if (remote.sentences) {
+          const sm = merge(await VocabStorage.getSentProgress(), remote.sentences, (r) => (r && r.last) || 0);
+          sentPulled = Object.keys(sm.toLocal).length;
+          if (sentPulled) await VocabStorage.putSentProgress(sm.toLocal);
+          sentBehind = sm.remoteBehind;
+          sentMerged = sm.merged;
+        }
+
+        if (remoteBehind || sentBehind) {
+          await pushRemote(cfg, { words: remoteBehind ? merged : null, sentences: sentBehind ? sentMerged : null });
+        }
+        const pushed = remoteBehind || sentBehind;
+        const result = { skipped: false, pulled, pushed, sentPulled };
+        await VocabStorage.setSyncStatus(
+          Object.assign({ at: Date.now(), ok: true, pulled, pushed, sentPulled }, remote.sentError ? { warn: remote.sentError } : {})
+        );
         return result;
       } catch (err) {
         await VocabStorage.setSyncStatus({ at: Date.now(), ok: false, error: String((err && err.message) || err) });

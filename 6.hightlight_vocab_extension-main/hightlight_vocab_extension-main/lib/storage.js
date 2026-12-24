@@ -134,6 +134,7 @@
   // ---- Flashcards (Chinese words only). Progress lives on the record: record.srs = {interval, nextReview, lapses, reps} ----
   const CJK_RE = /[\u4e00-\u9fff]/;
   const NEW_PER_DAY = 10;
+  const NEW_WRITE_PER_DAY = 5; // writing from memory is slower, so fewer new words per day
   const RECENT_DAYS = 2; // only cards from today + yesterday count as "to study now"; older ones are opt-in
   const REVIEW_DAY_KEY = 'reviewDay';
 
@@ -172,18 +173,28 @@
   //    the review page offers them behind a button.
   //  - freshToday: new words saved in the last RECENT_DAYS days. After the user asks for "more" (day.extra > 0)
   //    older never-studied words are used too, so they stay reachable.
-  async function getReviewState() {
+  //
+  // field 'srs' (default) = recognising the word; field 'srsW' = writing it from memory, progress kept separately.
+  // Writing only offers words already started in recognition (r.srs), because you cannot write what you never learned.
+  async function getReviewState(field) {
+    field = field === 'srsW' ? 'srsW' : 'srs';
+    const w = field === 'srsW';
     const all = Object.values(await getAllVocab()).filter(isChinese);
     const now = Date.now();
     const cutoff = recentCutoff();
-    const due = all.filter((r) => r.srs && r.srs.nextReview <= now).sort((a, b) => a.srs.nextReview - b.srs.nextReview);
-    const dueRecent = due.filter((r) => r.srs.nextReview >= cutoff);
-    const dueOld = due.filter((r) => r.srs.nextReview < cutoff);
-    const fresh = all.filter((r) => !r.srs).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-    const freshRecent = fresh.filter((r) => (r.createdAt || 0) >= cutoff);
+    const prog = (r) => r[field];
+    const due = all.filter((r) => prog(r) && prog(r).nextReview <= now).sort((a, b) => prog(a).nextReview - prog(b).nextReview);
+    const dueRecent = due.filter((r) => prog(r).nextReview >= cutoff);
+    const dueOld = due.filter((r) => prog(r).nextReview < cutoff);
+    const fresh = all
+      .filter((r) => (w ? r.srs && !r.srsW : !r.srs))
+      .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+    const freshRecent = w ? fresh : fresh.filter((r) => (r.createdAt || 0) >= cutoff);
     const day = await getReviewDay();
-    const allowed = Math.max(0, NEW_PER_DAY + (day.extra || 0) - day.count);
-    const pool = day.extra ? freshRecent.concat(fresh.filter((r) => (r.createdAt || 0) < cutoff)) : freshRecent;
+    const used = (w ? day.wcount : day.count) || 0;
+    const extra = (w ? day.wextra : day.extra) || 0;
+    const allowed = Math.max(0, (w ? NEW_WRITE_PER_DAY : NEW_PER_DAY) + extra - used);
+    const pool = extra && !w ? freshRecent.concat(fresh.filter((r) => (r.createdAt || 0) < cutoff)) : freshRecent;
     const freshToday = pool.slice(0, allowed);
     return {
       due, dueRecent, dueOld, fresh, allowed, freshToday,
@@ -193,11 +204,12 @@
   }
 
   // Save progress on an existing live record only.
-  async function saveSrs(word, srs) {
+  async function saveSrs(word, srs, field) {
+    field = field === 'srsW' ? 'srsW' : 'srs';
     const key = toKey(word);
     const existing = (await local.get(key))[key];
     if (!existing || existing.deleted) return null;
-    await local.set({ [key]: Object.assign({}, existing, { srs, updatedAt: Date.now() }) });
+    await local.set({ [key]: Object.assign({}, existing, { [field]: srs, updatedAt: Date.now() }) });
     return srs;
   }
 
@@ -290,6 +302,29 @@
     return Object.keys(changes).some((k) => k.startsWith(VOCAB_PREFIX));
   }
 
+  // ---- Sentence-practice progress: keys "sent:<dir>:<source>:<id>" -> {interval, nextReview, lapses, reps, last, ...}.
+  // Synced through the Gist (file sentences.json) with the newest `last` winning. The daily counter (sentDay) is per machine.
+  const SENT_PREFIX = 'sent:';
+
+  async function getSentProgress() {
+    const all = await local.get(null);
+    const result = {};
+    for (const key of Object.keys(all)) {
+      if (key.startsWith(SENT_PREFIX)) result[key.slice(SENT_PREFIX.length)] = all[key];
+    }
+    return result;
+  }
+
+  async function putSentProgress(map) {
+    const items = {};
+    for (const k of Object.keys(map)) items[SENT_PREFIX + k] = map[k];
+    if (Object.keys(items).length) await local.set(items);
+  }
+
+  function isSentChange(changes) {
+    return Object.keys(changes).some((k) => k.startsWith(SENT_PREFIX));
+  }
+
   global.VocabStorage = {
     VOCAB_PREFIX,
     getAllVocab,
@@ -309,11 +344,15 @@
     getSyncStatus,
     setSyncStatus,
     isVocabChange,
+    isSentChange,
+    getSentProgress,
+    putSentProgress,
     isChinese,
     getReviewState,
     updateReviewDay,
     saveSrs,
     NEW_PER_DAY,
+    NEW_WRITE_PER_DAY,
     RECENT_DAYS,
     stamp,
     DEFAULT_SETTINGS

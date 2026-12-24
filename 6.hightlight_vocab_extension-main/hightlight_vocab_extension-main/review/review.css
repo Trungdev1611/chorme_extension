@@ -179,3 +179,32 @@ button.primary {
   display: flex;
   gap: 8px;
 }
+
+#mode {
+  font: 13px system-ui, sans-serif;
+  padding: 2px 4px;
+}
+.pad-wrap {
+  display: flex;
+  justify-content: center;
+  margin: 10px 0 6px;
+}
+#pad {
+  border: 1px solid #999;
+  background: #fff;
+  touch-action: none;
+  cursor: crosshair;
+}
+.pad-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+.pad-actions button {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+#wreveal {
+  margin: 4px 0 8px;
+}

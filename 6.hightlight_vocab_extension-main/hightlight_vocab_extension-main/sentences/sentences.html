@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<title>Luyện câu HSK - Extension Vocab</title>
+<link rel="stylesheet" href="sentences.css" />
+</head>
+<body>
+  <main>
+    <section id="setup">
+      <h1>Luyện câu HSK</h1>
+
+      <div class="row">
+        <label>Chế độ
+          <select id="dir">
+            <option value="zh">1. Đọc câu Anh/Việt → gõ tiếng Trung</option>
+            <option value="tr">2. Đọc câu tiếng Trung → gõ bản dịch</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="row">
+        <label>Ngôn ngữ bản dịch
+          <select id="lang">
+            <option value="en">Tiếng Anh</option>
+            <option value="vi">Tiếng Việt</option>
+            <option value="mix">Trộn lẫn Anh + Việt</option>
+          </select>
+        </label>
+        <span id="lang-note" class="note"></span>
+      </div>
+
+      <div class="row">
+        <div class="lbl">Nguồn câu</div>
+        <label class="src"><input type="checkbox" id="srcA" />
+          <span><b>A · HSK 3.0</b> (chuẩn 2021) <small id="countA"></small><br>
+          <small>Cấp đáng tin cậy, có nghĩa từng từ. Chỉ lấy đến HSK 5.</small></span></label>
+        <label class="src"><input type="checkbox" id="srcB" />
+          <span><b>B · Bộ câu cũ</b> (HSK 1–4) <small id="countB"></small><br>
+          <small>Có thể là HSK 2.0 (chưa xác nhận). Nhãn cấp chỉ tính theo <b>một từ</b> trong câu nên có câu khó ở cấp thấp. Pinyin tự tính.</small></span></label>
+      </div>
+
+      <div class="row">
+        <div class="lbl">Cấp</div>
+        <div id="levels"></div>
+      </div>
+
+      <div class="row">
+        <label>Câu mới mỗi ngày <input type="number" id="perday" min="1" max="200" /></label>
+      </div>
+
+      <div id="counts" class="counts"></div>
+      <button id="start" class="primary" type="button">Bắt đầu</button>
+    </section>
+
+    <section id="card" hidden>
+      <div class="topbar">
+        <button id="back" type="button">← Cài đặt</button>
+        <span id="progress"></span>
+        <label class="opt"><input type="checkbox" id="autospeak" /> Tự đọc khi xem đáp án</label>
+      </div>
+
+      <div id="meta" class="meta"></div>
+      <div id="badge" class="badge"></div>
+      <div id="badge-sub" class="badge-sub"></div>
+
+      <div id="prompt" class="prompt"></div>
+      <div id="prompt-tools" class="tools" hidden>
+        <button id="speak" type="button" title="Đọc câu (phím P)">🔊</button>
+        <button id="py-toggle" type="button">Gợi ý pinyin</button>
+      </div>
+      <div id="py-hint" class="pyhint" hidden></div>
+
+      <textarea id="input" rows="2" autocomplete="off" spellcheck="false"></textarea>
+      <button id="reveal" class="primary" type="button">Xem đáp án (Enter)</button>
+
+      <div id="result" hidden>
+        <div class="line"><span class="lbl">Bạn gõ</span><div id="res-user" class="txt"></div></div>
+        <div class="line"><span class="lbl">Đáp án</span><div id="res-ref" class="txt"></div></div>
+        <div id="sim" class="sim"></div>
+        <div class="legend"><span class="bad">đỏ nền</span> = bạn gõ thừa hoặc khác · <span class="miss">đỏ gạch chân</span> = đáp án có mà bạn thiếu. Đúng hay sai do bạn tự chấm.</div>
+        <div id="extra" class="extra"></div>
+        <div id="tokens" class="tokens"></div>
+        <div class="grades" id="grades"></div>
+        <div class="hint">Phím tắt: 1 Quên · 2 Khó · 3 Được · 4 Dễ · P đọc câu</div>
+      </div>
+    </section>
+
+    <section id="done" hidden>
+      <h2 id="done-title"></h2>
+      <p id="done-stats"></p>
+      <div id="done-actions"></div>
+    </section>
+  </main>
+
+  <script src="../lib/pinyin-pro.js"></script>
+  <script src="../lib/storage.js"></script>
+  <script src="diff.js"></script>
+  <script src="sentences.js"></script>
+</body>
+</html>

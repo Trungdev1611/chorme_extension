@@ -14,6 +14,13 @@
   let settings = VocabStorage.DEFAULT_SETTINGS;
   const stats = { reviewed: 0, forgot: 0 };
 
+  // 'read' = recognise the word (progress in record.srs); 'write' = write it from memory (progress in record.srsW).
+  const modeEl = $('mode');
+  let mode = localStorage.getItem('review.mode') === 'write' ? 'write' : 'read';
+  modeEl.value = mode;
+  $('hard-btn').hidden = mode === 'write';
+  const fld = () => (mode === 'write' ? 'srsW' : 'srs');
+
   strictEl.checked = localStorage.getItem('review.strict') === '1';
   autoEl.checked = localStorage.getItem('review.autospeak') === '1';
   strictEl.addEventListener('change', () => localStorage.setItem('review.strict', strictEl.checked ? '1' : '0'));
@@ -235,16 +242,73 @@
     $('hard').hidden = true;
     $('card').hidden = false;
     $('hanzi').textContent = current.word;
-    $('front').hidden = false;
     $('back').hidden = true;
+    if (mode === 'write') {
+      const exp = expectedPinyin(current);
+      $('hanzi').hidden = true; // the answer stays hidden until "Hiện chữ đúng"
+      $('front').hidden = true;
+      $('wfront').hidden = false;
+      $('wprompt').hidden = false;
+      $('wreveal').hidden = false;
+      $('pad-undo').hidden = false;
+      $('pad-clear').hidden = false;
+      $('pad-ghost').hidden = true;
+      $('wprompt-pinyin').textContent = exp.shown;
+      $('wprompt-meaning').textContent = exp.text || '(chưa có nghĩa)';
+      setupPad(current.word);
+      updateProgress();
+      return;
+    }
+    $('hanzi').hidden = false;
+    $('wfront').hidden = true;
+    $('front').hidden = false;
     answerEl.value = '';
     meaningInEl.value = '';
     meaningInEl.focus();
     updateProgress();
   }
 
+  function fillBack(exp) {
+    $('pinyin').textContent = exp.shown;
+    $('meaning').textContent = exp.text || (exp.stored ? '(chưa có nghĩa)' : (current.meaning || '').trim() || '(chưa có nghĩa)');
+  }
+
+  function buildGrades() {
+    const gradesEl = $('grades');
+    gradesEl.innerHTML = '';
+    ['Quên', 'Khó', 'Được', 'Dễ'].forEach((label, g) => {
+      const b = document.createElement('button');
+      b.className = 'g' + g;
+      b.innerHTML = `<span>${g + 1}. ${label}</span><small>${fmtDays(nextInterval(current[fld()], g))}</small>`;
+      b.addEventListener('click', () => grade(g));
+      gradesEl.appendChild(b);
+    });
+  }
+
+  // Writing mode: show the right hanzi (and ghost it under the drawing) so the user can compare and grade themselves.
+  function revealWrite() {
+    revealed = true;
+    pad.active = null;
+    pad.ghost = true;
+    redrawPad();
+    $('hanzi').hidden = false;
+    $('wprompt').hidden = true;
+    $('wreveal').hidden = true;
+    $('pad-ghost').hidden = false; // undo / clear stay available: keep writing or redo it over the sample
+    $('pad-ghost').textContent = 'Ẩn chữ mẫu';
+    for (const id of ['result-meaning', 'result-pinyin']) {
+      $(id).className = 'result';
+      $(id).textContent = '';
+    }
+    fillBack(expectedPinyin(current));
+    buildGrades();
+    $('back').hidden = false;
+    if (autoEl.checked) speak(current.word);
+  }
+
   function reveal() {
     if (revealed || !current) return;
+    if (mode === 'write') return revealWrite();
     revealed = true;
     const exp = expectedPinyin(current);
     const typed = answerEl.value.trim();
@@ -268,18 +332,8 @@
       rp.textContent =
         r === 'ok' ? '✓ Pinyin đúng' : r === 'tone' ? '≈ Pinyin đúng âm, sai thanh điệu' : `✗ Pinyin chưa đúng (bạn gõ: ${typed})`;
     }
-    $('pinyin').textContent = exp.shown;
-    $('meaning').textContent = exp.text || (exp.stored ? '(chưa có nghĩa)' : (current.meaning || '').trim() || '(chưa có nghĩa)');
-
-    const gradesEl = $('grades');
-    gradesEl.innerHTML = '';
-    ['Quên', 'Khó', 'Được', 'Dễ'].forEach((label, g) => {
-      const b = document.createElement('button');
-      b.className = 'g' + g;
-      b.innerHTML = `<span>${g + 1}. ${label}</span><small>${fmtDays(nextInterval(current.srs, g))}</small>`;
-      b.addEventListener('click', () => grade(g));
-      gradesEl.appendChild(b);
-    });
+    fillBack(exp);
+    buildGrades();
 
     $('front').hidden = true;
     $('back').hidden = false;
@@ -292,7 +346,8 @@
     if (!revealed || !current || busy) return;
     busy = true;
     const rec = current;
-    const before = rec.srs;
+    const field = fld();
+    const before = rec[field];
     const iv = nextInterval(before, g);
     const srs = {
       interval: iv,
@@ -304,9 +359,11 @@
       cleared: g === 0 ? false : !!(before && before.cleared), // forgetting again puts a cleared word back
       last: Date.now()
     };
-    await VocabStorage.saveSrs(rec.word, srs);
-    rec.srs = srs;
-    if (!before) await VocabStorage.updateReviewDay((cur) => ({ count: (cur.count || 0) + 1 }));
+    await VocabStorage.saveSrs(rec.word, srs, field);
+    rec[field] = srs;
+    if (!before) {
+      await VocabStorage.updateReviewDay((cur) => (field === 'srsW' ? { wcount: (cur.wcount || 0) + 1 } : { count: (cur.count || 0) + 1 }));
+    }
     stats.reviewed++;
     if (g === 0) stats.forgot++;
     queue.shift();
@@ -325,7 +382,8 @@
     $('card').hidden = true;
     $('done').hidden = false;
     $('progress').textContent = '';
-    const state = await VocabStorage.getReviewState();
+    const state = await VocabStorage.getReviewState(fld());
+    const write = mode === 'write';
 
     if (!state.total) {
       $('done-title').textContent = 'Chưa có từ tiếng Trung nào';
@@ -334,8 +392,10 @@
       $('done-title').textContent = 'Xong rồi! 🎉';
       $('done-stats').textContent = `Đã ôn ${stats.reviewed} lượt, quên ${stats.forgot}.`;
     } else {
-      $('done-title').textContent = 'Hôm nay không còn thẻ nào';
-      $('done-stats').textContent = 'Quay lại sau nhé.';
+      $('done-title').textContent = write ? 'Hôm nay không còn thẻ viết nào' : 'Hôm nay không còn thẻ nào';
+      $('done-stats').textContent = write
+        ? 'Từ chỉ vào luyện viết sau khi bạn đã ôn nhận mặt chữ ít nhất một lần. Quay lại sau nhé.'
+        : 'Quay lại sau nhé.';
     }
 
     const actions = $('done-actions');
@@ -352,18 +412,21 @@
       actions.appendChild(ob);
     }
     if (state.fresh.length) {
-      const more = Math.min(VocabStorage.NEW_PER_DAY, state.fresh.length);
+      const step = write ? VocabStorage.NEW_WRITE_PER_DAY : VocabStorage.NEW_PER_DAY;
+      const more = Math.min(step, state.fresh.length);
       const b = document.createElement('button');
       b.className = 'primary';
-      b.textContent = `Học thêm ${more} từ mới (còn ${state.fresh.length} từ chưa học)`;
+      b.textContent = write
+        ? `Luyện viết thêm ${more} từ mới (còn ${state.fresh.length} từ chưa luyện viết)`
+        : `Học thêm ${more} từ mới (còn ${state.fresh.length} từ chưa học)`;
       b.addEventListener('click', async () => {
-        await VocabStorage.updateReviewDay((cur) => ({ extra: (cur.extra || 0) + VocabStorage.NEW_PER_DAY }));
+        await VocabStorage.updateReviewDay((cur) => (write ? { wextra: (cur.wextra || 0) + step } : { extra: (cur.extra || 0) + step }));
         start();
       });
       actions.appendChild(b);
     }
 
-    const hardCount = (await getHardWords()).length;
+    const hardCount = write ? 0 : (await getHardWords()).length;
     if (hardCount) {
       const hb = document.createElement('button');
       hb.textContent = `Xem ${hardCount} từ hay quên`;
@@ -375,10 +438,171 @@
 
   async function start() {
     settings = await VocabStorage.getSettings();
-    const state = await VocabStorage.getReviewState();
+    const state = await VocabStorage.getReviewState(fld());
     queue = (includeOld ? state.due : state.dueRecent).concat(state.freshToday);
     next();
   }
+
+  // ---------- writing pad ----------
+  const padEl = $('pad');
+  const pctx = padEl.getContext('2d');
+  const pad = { cols: 1, rows: 1, cell: 200, w: 200, h: 200, chars: [], strokes: [], active: null, ghost: false };
+  // Pen-shaped cursor over the pad; the hotspot (3, 29) is the tip, where the ink appears.
+  const PEN_SVG =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">' +
+    '<path d="M3 29 L6 19 L23 2.5 Q26.5 -0.5 29.5 2.5 Q32.5 5.5 29.5 9 L13 26 Z" fill="#555" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/>' +
+    '<path d="M3 29 L6 19 L13 26 Z" fill="#111" stroke="#fff" stroke-width="1" stroke-linejoin="round"/>' +
+    '</svg>';
+  padEl.style.cursor = `url("data:image/svg+xml,${encodeURIComponent(PEN_SVG)}") 3 29, crosshair`;
+  const GLYPH_FONT = '"Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Noto Sans SC", sans-serif';
+
+  function setupPad(word) {
+    pad.chars = Array.from(word).filter((c) => c.trim());
+    const n = Math.max(1, pad.chars.length);
+    pad.cols = Math.min(n, 4);
+    pad.rows = Math.ceil(n / pad.cols);
+    pad.cell = Math.min(220, Math.floor(500 / pad.cols));
+    pad.w = pad.cols * pad.cell;
+    pad.h = pad.rows * pad.cell;
+    const dpr = window.devicePixelRatio || 1;
+    padEl.width = Math.round(pad.w * dpr);
+    padEl.height = Math.round(pad.h * dpr);
+    padEl.style.width = pad.w + 'px';
+    padEl.style.height = pad.h + 'px';
+    pctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    pad.strokes = [];
+    pad.active = null;
+    pad.ghost = false;
+    redrawPad();
+  }
+
+  function drawGrid() {
+    pctx.save();
+    pctx.strokeStyle = '#d9b9b9';
+    pctx.lineWidth = 1;
+    for (let i = 0; i < pad.cols * pad.rows; i++) {
+      const x = (i % pad.cols) * pad.cell;
+      const y = Math.floor(i / pad.cols) * pad.cell;
+      const c = pad.cell;
+      pctx.setLineDash([]);
+      pctx.strokeRect(x + 0.5, y + 0.5, c - 1, c - 1);
+      pctx.setLineDash([4, 4]);
+      pctx.beginPath();
+      pctx.moveTo(x + c / 2, y); pctx.lineTo(x + c / 2, y + c); // vertical
+      pctx.moveTo(x, y + c / 2); pctx.lineTo(x + c, y + c / 2); // horizontal
+      pctx.moveTo(x, y); pctx.lineTo(x + c, y + c); // diagonals
+      pctx.moveTo(x + c, y); pctx.lineTo(x, y + c);
+      pctx.stroke();
+    }
+    pctx.restore();
+  }
+
+  function drawGhost() {
+    pctx.save();
+    pctx.fillStyle = 'rgba(220, 50, 50, 0.38)';
+    pctx.font = `${Math.round(pad.cell * 0.82)}px ${GLYPH_FONT}`;
+    pctx.textAlign = 'center';
+    pctx.textBaseline = 'middle';
+    pad.chars.forEach((ch, i) => {
+      const cx = (i % pad.cols + 0.5) * pad.cell;
+      const cy = (Math.floor(i / pad.cols) + 0.5) * pad.cell + pad.cell * 0.04;
+      pctx.fillText(ch, cx, cy);
+    });
+    pctx.restore();
+  }
+
+  function penStyle() {
+    pctx.setLineDash([]);
+    pctx.lineCap = 'round';
+    pctx.lineJoin = 'round';
+    pctx.strokeStyle = '#111';
+    pctx.fillStyle = '#111';
+    pctx.lineWidth = Math.max(3, Math.min(9, pad.cell / 24));
+  }
+
+  function drawStroke(s) {
+    penStyle();
+    if (s.length === 1) {
+      pctx.beginPath();
+      pctx.arc(s[0][0], s[0][1], pctx.lineWidth / 2, 0, Math.PI * 2);
+      pctx.fill();
+      return;
+    }
+    pctx.beginPath();
+    pctx.moveTo(s[0][0], s[0][1]);
+    for (let i = 1; i < s.length; i++) pctx.lineTo(s[i][0], s[i][1]);
+    pctx.stroke();
+  }
+
+  function redrawPad() {
+    pctx.clearRect(0, 0, pad.w, pad.h);
+    drawGrid();
+    if (pad.ghost) drawGhost();
+    pad.strokes.forEach(drawStroke);
+  }
+
+  function padPoint(e) {
+    const r = padEl.getBoundingClientRect();
+    return [((e.clientX - r.left) * pad.w) / r.width, ((e.clientY - r.top) * pad.h) / r.height];
+  }
+
+  padEl.addEventListener('pointerdown', (e) => {
+    if (mode !== 'write' || !current || e.button > 0) return;
+    e.preventDefault();
+    padEl.setPointerCapture(e.pointerId);
+    pad.active = [padPoint(e)];
+    pad.strokes.push(pad.active);
+    drawStroke(pad.active);
+  });
+  padEl.addEventListener('pointermove', (e) => {
+    if (!pad.active) return;
+    const prev = pad.active[pad.active.length - 1];
+    const pt = padPoint(e);
+    pad.active.push(pt);
+    penStyle();
+    pctx.beginPath();
+    pctx.moveTo(prev[0], prev[1]);
+    pctx.lineTo(pt[0], pt[1]);
+    pctx.stroke();
+  });
+  const endStroke = () => {
+    pad.active = null;
+  };
+  padEl.addEventListener('pointerup', endStroke);
+  padEl.addEventListener('pointercancel', endStroke);
+  padEl.addEventListener('lostpointercapture', endStroke);
+
+  function undoStroke() {
+    if (!pad.strokes.length) return;
+    pad.strokes.pop();
+    redrawPad();
+  }
+
+  $('pad-undo').addEventListener('click', undoStroke);
+  $('pad-clear').addEventListener('click', () => {
+    pad.strokes = [];
+    redrawPad();
+  });
+  $('pad-ghost').addEventListener('click', () => {
+    pad.ghost = !pad.ghost;
+    $('pad-ghost').textContent = pad.ghost ? 'Ẩn chữ mẫu' : 'Hiện chữ mẫu';
+    redrawPad();
+  });
+  $('wreveal').addEventListener('click', reveal);
+
+  modeEl.addEventListener('change', () => {
+    mode = modeEl.value === 'write' ? 'write' : 'read';
+    localStorage.setItem('review.mode', mode);
+    modeEl.blur();
+    $('hard-btn').hidden = mode === 'write';
+    stats.reviewed = 0;
+    stats.forgot = 0;
+    includeOld = false;
+    current = null;
+    revealed = false;
+    $('hard').hidden = true;
+    start();
+  });
 
   // ---------- events ----------
   $('reveal').addEventListener('click', reveal);
@@ -394,10 +618,16 @@
       if (e.key === 'Enter') {
         e.preventDefault();
         reveal();
+      } else if (e.key === 'Backspace' && mode === 'write') {
+        e.preventDefault();
+        undoStroke();
       }
       return;
     }
-    if (e.key >= '1' && e.key <= '4') grade(Number(e.key) - 1);
+    if (e.key === 'Backspace' && mode === 'write') {
+      e.preventDefault();
+      undoStroke();
+    } else if (e.key >= '1' && e.key <= '4') grade(Number(e.key) - 1);
     else if (e.key.toLowerCase() === 'p') speak(current.word);
   });
 

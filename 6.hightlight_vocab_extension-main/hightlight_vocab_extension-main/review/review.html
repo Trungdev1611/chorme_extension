@@ -9,6 +9,12 @@
   <main>
     <div class="topbar">
       <span id="progress"></span>
+      <label class="opt">Chế độ
+        <select id="mode">
+          <option value="read">Nhận mặt chữ</option>
+          <option value="write">Luyện viết</option>
+        </select>
+      </label>
       <button id="hard-btn" type="button">Từ hay quên</button>
       <label class="opt"><input type="checkbox" id="strict" /> Kiểm tra cả thanh điệu</label>
       <label class="opt"><input type="checkbox" id="autospeak" /> Tự đọc khi hiện đáp án</label>
@@ -24,6 +30,23 @@
         <input id="answer" type="text" autocomplete="off" spellcheck="false"
                placeholder="pinyin (tuỳ chọn): xihuan hoặc xi3huan" />
         <button id="reveal" class="primary">Hiện đáp án (Enter)</button>
+      </div>
+
+      <div id="wfront" hidden>
+        <div id="wprompt">
+          <div id="wprompt-pinyin" class="pinyin"></div>
+          <div id="wprompt-meaning" class="meaning"></div>
+          <div class="hint">Viết chữ Hán từ trí nhớ (vẽ trong khung hoặc viết ra giấy), rồi bấm hiện chữ đúng để tự so.</div>
+        </div>
+        <div id="wpad">
+          <div class="pad-wrap"><canvas id="pad"></canvas></div>
+          <div class="pad-actions">
+            <button id="pad-undo" type="button">↶ Hoàn tác nét (Backspace)</button>
+            <button id="pad-clear" type="button">Xoá hết</button>
+            <button id="pad-ghost" type="button" hidden>Ẩn chữ mẫu</button>
+          </div>
+        </div>
+        <button id="wreveal" class="primary" type="button">Hiện chữ đúng (Enter)</button>
       </div>
 
       <div id="back" hidden>

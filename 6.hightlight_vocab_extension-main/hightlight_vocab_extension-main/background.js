@@ -1,4 +1,11 @@
-importScripts('lib/config.js', 'lib/storage.js', 'lib/gist-sync.js', 'lib/pinyin-pro.js');
+// lib/config.js holds a private GitHub token and is not in git, so a fresh clone does not have it.
+// Without it the extension still works; the Gist is then set in the options page instead.
+try {
+  importScripts('lib/config.js');
+} catch (e) {
+  /* no default Gist config */
+}
+importScripts('lib/storage.js', 'lib/gist-sync.js', 'lib/pinyin-pro.js');
 
 // Pinyin is computed here (not in the content script) so the 300 KB library is not injected into every web page.
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -72,7 +79,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 // Debounced push: any vocab change restarts a 30s timer, so a burst of saves = one request.
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return;
-  if (VocabStorage.isVocabChange(changes)) chrome.alarms.create(ALARM_PUSH, { delayInMinutes: 0.5 });
+  if (VocabStorage.isVocabChange(changes) || VocabStorage.isSentChange(changes)) chrome.alarms.create(ALARM_PUSH, { delayInMinutes: 0.5 });
   if (VocabStorage.isVocabChange(changes) || changes.reviewDay) scheduleBadge();
 });
 

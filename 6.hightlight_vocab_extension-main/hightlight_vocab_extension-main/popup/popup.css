@@ -230,3 +230,9 @@ body.zoomed {
   cursor: pointer;
   font-size: 13px;
 }
+
+.review-btn.alt {
+  margin-top: 6px;
+  background: #fff;
+  color: #2d7ff9;
+}

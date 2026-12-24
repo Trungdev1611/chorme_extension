@@ -1,0 +1,14 @@
+{
+  "sources": {
+    "A": {
+      "file": "sentences-hsk3.json",
+      "vi": null,
+      "count": 3312
+    },
+    "B": {
+      "file": "sentences-b.json",
+      "vi": null,
+      "count": 18804
+    }
+  }
+}

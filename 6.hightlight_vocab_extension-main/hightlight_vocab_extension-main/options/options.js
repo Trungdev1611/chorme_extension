@@ -19,7 +19,7 @@ async function refreshInfo() {
   const st = await VocabStorage.getSyncStatus();
   if (st) {
     const when = new Date(st.at).toLocaleString();
-    if (st.ok) showStatus(`Đồng bộ lần cuối ${when} (nhận ${st.pulled}, ${st.pushed ? 'đã đẩy lên' : 'không có gì mới để đẩy'}).`);
+    if (st.ok) showStatus(`Đồng bộ lần cuối ${when} (nhận ${st.pulled} từ${st.sentPulled ? ' và ' + st.sentPulled + ' câu luyện' : ''}, ${st.pushed ? 'đã đẩy lên' : 'không có gì mới để đẩy'}).${st.warn ? ' Lưu ý: ' + st.warn + '.' : ''}`);
     else showStatus(`Lỗi đồng bộ lúc ${when}: ${st.error}`, 'err');
   }
   const u = await VocabStorage.getUsage();
