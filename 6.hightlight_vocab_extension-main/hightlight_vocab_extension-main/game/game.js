@@ -11,7 +11,7 @@
   const MAX_LEVEL = 5;
   const AUDIO_BASE = 'https://huggingface.co/datasets/no7z/hsk-sentences-audio/resolve/main/audio/';
 
-  let cfg = { count: 10, kind: 'word', diff: 'easy', src: ['A'], levels: [1] };
+  let cfg = { count: 10, kind: 'word', src: ['A'], levels: [1] };
   try {
     cfg = Object.assign(cfg, JSON.parse(localStorage.getItem('game.cfg') || '{}'));
   } catch (e) {
@@ -112,7 +112,6 @@
 
   // ---------- data: words ----------
   let questionWords = []; // saved Chinese words that have a meaning: [{word, pinyin, text}]
-  let distractorWords = []; // every Chinese word that may appear as a wrong option
   let hskWords = null;
 
   async function getIndex() {
@@ -158,26 +157,54 @@
       const p = parseMeaning(r.meaning);
       if (p.text && r.word.trim() && len(r.word) <= 6) questionWords.push({ kind: 'word', word: r.word.trim(), pinyin: p.pinyin || pinyinOf(r.word), text: p.text });
     }
-    distractorWords = [...new Set(all.map((r) => r.word.trim()).concat([...(await loadHskWords()).keys()]))];
+    const hsk = await loadHskWords();
+    let zhs = [];
+    try {
+      zhs = (await loadSource('A')).map((it) => it.zh);
+    } catch (e) {
+      /* chars come from saved words only */
+    }
+    buildHomophones(all.map((r) => r.word.trim()).concat([...hsk.keys()]), zhs);
   }
 
-  // Wrong options for a word. Easy: same length, no shared character (clearly different).
-  // Mid: same length and sharing at least one character (looks similar).
-  function wordDistractors(answer) {
-    const L = len(answer);
-    const tiers =
-      cfg.diff === 'mid'
-        ? [(w) => len(w) === L && sharesChar(answer, w), (w) => len(w) === L && !sharesChar(answer, w), (w) => Math.abs(len(w) - L) <= 1]
-        : [(w) => len(w) === L && !sharesChar(answer, w), (w) => len(w) === L, (w) => Math.abs(len(w) - L) <= 1 && !sharesChar(answer, w)];
-    const chosen = [];
-    for (const ok of tiers) {
-      for (const w of shuffle(distractorWords.filter((x) => x !== answer && !chosen.includes(x) && ok(x)))) {
-        if (chosen.length >= 3) break;
-        chosen.push(w);
-      }
-      if (chosen.length >= 3) break;
+  // ---------- homophones ----------
+  const toneless = (t) => {
+    try {
+      return self.pinyinPro.pinyin(t, { toneType: 'none', type: 'array' }).join(' ');
+    } catch (e) {
+      return '';
     }
-    return chosen;
+  };
+  const toned = (t) => {
+    try {
+      return self.pinyinPro.pinyin(t, { type: 'array' }).join(' ');
+    } catch (e) {
+      return '';
+    }
+  };
+
+  let homoWords = new Map(); // toneless pinyin -> words (real words: saved + HSK)
+  let homoChars = new Map(); // toneless pinyin of one character -> characters
+  function buildHomophones(words, sentences) {
+    homoWords = new Map();
+    homoChars = new Map();
+    const addW = (w) => {
+      const k = toneless(w);
+      if (!k) return;
+      if (!homoWords.has(k)) homoWords.set(k, new Set());
+      homoWords.get(k).add(w);
+    };
+    const chars = new Set();
+    for (const w of words) {
+      if (CJK.test(w)) addW(w);
+      for (const c of w) if (CJK.test(c)) chars.add(c);
+    }
+    for (const z of sentences) for (const c of z) if (CJK.test(c)) chars.add(c);
+    for (const c of chars) {
+      const k = toneless(c);
+      if (!homoChars.has(k)) homoChars.set(k, new Set());
+      homoChars.get(k).add(c);
+    }
   }
 
   // ---------- data: sentences ----------
@@ -202,60 +229,75 @@
     return spans;
   }
 
-  // Mid level: the same sentence with ONE word swapped for a different word of the same length and a different meaning,
-  // so the options differ by a single word. Needs the word tokens (source A).
-  function swapVariants(it, wordMeaning) {
+  // ---------- questions: one piece of the word/sentence is blanked out and you pick the right real character/word ----------
+  // This is what a pinyin IME does: you typed the sound and must choose the right one among real homophones.
+  const MASK = '＿';
+
+  // 3 real characters that sound like c (same tone first, then other tones), or null when there are fewer than 3.
+  function charCandidates(c) {
+    const group = [...(homoChars.get(toneless(c)) || [])].filter((x) => x !== c);
+    const t = toned(c);
+    const list = shuffle(group.filter((x) => toned(x) === t)).concat(shuffle(group.filter((x) => toned(x) !== t)));
+    return list.length >= 3 ? list.slice(0, 3) : null;
+  }
+
+  // 3 real words (same length) that sound like w (same tones first), or null.
+  function wordCandidates(w) {
+    const group = [...(homoWords.get(toneless(w)) || [])].filter((x) => x !== w && len(x) === len(w));
+    const t = toned(w);
+    const list = shuffle(group.filter((x) => toned(x) === t)).concat(shuffle(group.filter((x) => toned(x) !== t)));
+    return list.length >= 3 ? list.slice(0, 3) : null;
+  }
+
+  function maskedAt(text, start, end) {
+    return text.slice(0, start) + MASK.repeat(Math.max(1, Array.from(text.slice(start, end)).length)) + text.slice(end);
+  }
+
+  // A saved word: single character -> options are its homophones; longer word -> blank one character.
+  function wordQuestion(q) {
+    const chars = Array.from(q.word);
+    if (chars.length === 1) {
+      const c = charCandidates(q.word);
+      if (!c) return null;
+      return { kind: 'word', id: q.word, full: q.word, mask: '', answer: q.word, options: shuffle([q.word].concat(c)), meaning: q.text, pinyin: q.pinyin };
+    }
+    const pos = shuffle(chars.map((c, i) => i).filter((i) => CJK.test(chars[i]) && charCandidates(chars[i])));
+    if (!pos.length) return null;
+    const i = pos[0];
+    return {
+      kind: 'word', id: q.word, full: q.word, answer: chars[i], options: shuffle([chars[i]].concat(charCandidates(chars[i]))),
+      mask: chars.map((c, j) => (j === i ? MASK : c)).join(''), meaning: q.text, pinyin: q.pinyin,
+    };
+  }
+
+  // A sentence: blank one word (when real homophone words exist) or one character.
+  function sentenceQuestion(it) {
+    const pieces = [];
     const spans = it.tokens.length ? tokenSpans(it) : null;
-    if (!spans) return [];
-    const byLen = new Map();
-    for (const [w, g] of wordMeaning) {
-      const L = len(w);
-      if (!byLen.has(L)) byLen.set(L, []);
-      byLen.get(L).push([w, g]);
-    }
-    const order = shuffle(it.tokens.map((t, i) => i).filter((i) => CJK.test(it.tokens[i][0])));
-    const out = [];
-    const seen = new Set([it.zh]);
-    for (let round = 0; round < 2 && out.length < 3; round++) { // first one swap per position, then a second try
-      for (const i of order) {
-        if (out.length >= 3) break;
-        const [w, g0] = it.tokens[i];
-        const gloss = (g0 || '').split(';')[0].trim().toLowerCase();
-        for (const [r, rg] of shuffle((byLen.get(len(w)) || []).slice(0, 4000)).slice(0, 60)) {
-          if (r === w || !rg || !gloss || rg === gloss || rg.includes(gloss) || gloss.includes(rg)) continue;
-          const v = it.zh.slice(0, spans[i][0]) + r + it.zh.slice(spans[i][1]);
-          if (seen.has(v)) continue;
-          seen.add(v);
-          out.push(v);
-          break;
+    if (spans) {
+      it.tokens.forEach(([w], i) => {
+        if (len(w) >= 2 && CJK.test(w)) {
+          const c = wordCandidates(w);
+          if (c) pieces.push({ big: true, answer: w, cands: c, start: spans[i][0], end: spans[i][1] });
         }
-      }
+      });
     }
-    return out;
-  }
-
-  // Easy level (and filler): other sentences of similar length.
-  function otherSentences(it, exclude) {
-    const L = len(it.zh);
-    const tol = Math.max(3, Math.round(L * 0.3));
-    const taken = new Set(exclude);
-    const out = [];
-    for (const tolerance of [tol, tol * 3, 100]) {
-      for (const o of shuffle(sentencePool.filter((x) => x.zh !== it.zh && !taken.has(x.zh) && Math.abs(len(x.zh) - L) <= tolerance))) {
-        if (out.length >= 3) break;
-        out.push(o.zh);
-        taken.add(o.zh);
+    const chars = Array.from(it.zh);
+    let off = 0;
+    chars.forEach((c) => {
+      if (CJK.test(c)) {
+        const cands = charCandidates(c);
+        if (cands) pieces.push({ big: false, answer: c, cands, start: off, end: off + c.length });
       }
-      if (out.length >= 3) break;
-    }
-    return out;
-  }
-
-  async function sentenceDistractors(it) {
-    let out = [];
-    if (cfg.diff === 'mid') out = swapVariants(it, await loadHskWords());
-    if (out.length < 3) out = out.concat(otherSentences(it, [it.zh].concat(out)).slice(0, 3 - out.length));
-    return out.slice(0, 3);
+      off += c.length;
+    });
+    if (!pieces.length) return null;
+    const big = pieces.filter((p) => p.big);
+    const p = big.length && Math.random() < 0.5 ? shuffle(big)[0] : shuffle(pieces)[0];
+    return {
+      kind: 'sent', key: it.key, id: it.key, full: it.zh, answer: p.answer, options: shuffle([p.answer].concat(p.cands)),
+      mask: maskedAt(it.zh, p.start, p.end), meaning: it.en, pinyin: pinyinOf(it.zh), audioId: it.src === 'A' ? it.id : '',
+    };
   }
 
   // ---------- stats ----------
@@ -274,16 +316,14 @@
     const { stats, sstats, pairs } = await getStats();
     const isWord = question.kind === 'word';
     const table = isWord ? stats : sstats;
-    const id = isWord ? question.answer : question.key;
+    const id = question.id;
     const s = table[id] || { seen: 0, wrong: 0 };
     s.seen++;
     s.last = Date.now();
     if (chosen !== question.answer) {
       s.wrong++;
-      if (isWord) {
-        const k = question.answer + '|' + chosen;
-        pairs[k] = (pairs[k] || 0) + 1;
-      }
+      const k = question.answer + '|' + chosen;
+      pairs[k] = (pairs[k] || 0) + 1;
     }
     table[id] = s;
     await sset({ [STATS_KEY]: stats, [SSTATS_KEY]: sstats, [PAIRS_KEY]: pairs });
@@ -313,10 +353,7 @@
   }
 
   function diffNote() {
-    if (cfg.kind === 'word') return cfg.diff === 'mid' ? 'Các lựa chọn sai là từ cùng độ dài và có chung ít nhất 1 chữ với đáp án (trông giống hơn).' : 'Các lựa chọn sai là từ cùng độ dài nhưng không chung chữ nào (khác hẳn).';
-    return cfg.diff === 'mid'
-      ? 'Các lựa chọn sai là chính câu đó nhưng đổi MỘT từ (cần nguồn A). Hãy đọc kỹ từng chữ. Thử nghiệm: hiếm khi từ thay vẫn hợp nghĩa.'
-      : 'Các lựa chọn sai là những câu khác có độ dài gần giống.';
+    return 'Một chữ (hoặc một từ) bị che thành ＿. Các lựa chọn là chữ/từ THẬT đọc giống nhau (cùng pinyin, có thể khác thanh), giống danh sách ứng viên khi bạn gõ pinyin. Hãy chọn theo nghĩa. Từ nhiều chữ sẽ bị che một chữ.';
   }
 
   async function refreshInfo() {
@@ -338,8 +375,7 @@
       }
       await loadSentences();
       const n = sentencePool.length;
-      const needA = cfg.diff === 'mid' && !cfg.src.includes('A');
-      $('info').innerHTML = `Có <b>${n}</b> câu theo bộ lọc.` + (needA ? ' <br>Mức "Vừa" cần nguồn A để thay từ, nguồn B sẽ dùng câu khác thay thế.' : '');
+      $('info').innerHTML = `Có <b>${n}</b> câu theo bộ lọc.`;
       $('play-btn').disabled = n < 4;
     }
   }
@@ -347,7 +383,6 @@
   async function renderStart() {
     show('start');
     $('kind').value = cfg.kind;
-    $('diff').value = cfg.diff;
     $('count').value = cfg.count;
     $('srcA').checked = cfg.src.includes('A');
     $('srcB').checked = cfg.src.includes('B');
@@ -357,7 +392,7 @@
     const top = Object.entries(pairs).sort((a, b) => b[1] - a[1]).slice(0, 8);
     const box = $('confusions');
     box.innerHTML = '';
-    if (!top.length) box.textContent = 'Chưa có dữ liệu. Chơi vài lượt với chế độ Từ, các cặp chữ hay nhầm sẽ hiện ở đây.';
+    if (!top.length) box.textContent = 'Chưa có dữ liệu. Chơi vài lượt, các cặp chữ hay nhầm sẽ hiện ở đây.';
     for (const [k, n2] of top) {
       const [a, b] = k.split('|');
       const row = document.createElement('div');
@@ -392,26 +427,27 @@
     saveCfg();
     const { stats, sstats } = await getStats();
     const isWord = cfg.kind === 'word';
+    if (!homoChars.size) await loadWords();
     if (!isWord) await loadSentences();
     const candidates = isWord ? questionWords : sentencePool;
     const table = isWord ? stats : sstats;
     // items you got wrong before and items not seen yet come first, with some randomness
-    const picked = candidates
+    const ranked = candidates
       .map((q) => {
         const s = table[isWord ? q.word : q.key];
         return { q, score: Math.random() + (s && s.wrong ? 1 : 0) + (!s ? 0.5 : 0) };
       })
       .sort((a, b) => b.score - a.score)
-      .slice(0, cfg.count)
       .map((x) => x.q);
     round = [];
-    for (const q of picked) {
-      if (isWord) {
-        round.push({ kind: 'word', answer: q.word, speakText: q.word, meaning: q.text, pinyin: q.pinyin, options: shuffle([q.word].concat(wordDistractors(q.word))) });
-      } else {
-        const options = shuffle([q.zh].concat(await sentenceDistractors(q)));
-        round.push({ kind: 'sent', key: q.key, answer: q.zh, speakText: q.zh, meaning: q.en, pinyin: pinyinOf(q.zh), audioId: q.src === 'A' ? q.id : '', options });
-      }
+    for (const q of ranked) {
+      if (round.length >= cfg.count) break;
+      const item = isWord ? wordQuestion(q) : sentenceQuestion(q);
+      if (item) round.push(item);
+    }
+    if (!round.length) {
+      $('info').textContent = 'Không đủ chữ đồng âm để ra câu hỏi với bộ lọc này.';
+      return;
     }
     idx = 0;
     score = 0;
@@ -429,18 +465,27 @@
     $('progress').textContent = `Câu ${idx + 1}/${round.length} · đúng ${score}`;
     $('streak').textContent = streak >= 2 ? `🔥 ${streak} liên tiếp` : '';
     $('meaning').textContent = current.meaning;
+    $('mask').textContent = current.mask;
+    $('mask').hidden = !current.mask;
+    $('mask').className = 'mask' + (current.kind === 'sent' ? ' long' : '');
     $('py-hint').hidden = true;
     $('feedback').hidden = true;
     $('audio-msg').textContent = '';
     $('orig').hidden = !current.audioId;
     const box = $('options');
     box.innerHTML = '';
-    box.className = 'options' + (current.kind === 'sent' ? ' sent' : '');
+    box.className = 'options';
     current.options.forEach((w, i) => {
       const b = document.createElement('button');
       b.className = 'opt';
       b.dataset.word = w;
-      b.textContent = w;
+      const hz = document.createElement('span');
+      hz.className = 'hz';
+      hz.textContent = w;
+      const py = document.createElement('span');
+      py.className = 'opy';
+      py.textContent = pinyinOf(w);
+      b.append(hz, py);
       const k = document.createElement('span');
       k.className = 'key';
       k.textContent = i + 1;
@@ -448,23 +493,7 @@
       b.addEventListener('click', () => choose(w));
       box.appendChild(b);
     });
-    speak(current.speakText);
-  }
-
-  function diffLine(label, tokens, cls) {
-    const line = document.createElement('div');
-    line.className = 'sdiff';
-    const l = document.createElement('span');
-    l.className = 'lbl';
-    l.textContent = label;
-    line.appendChild(l);
-    for (const t of tokens) {
-      const s = document.createElement('span');
-      if (t.key !== null && !t.ok) s.className = cls;
-      s.textContent = t.text;
-      line.appendChild(s);
-    }
-    return line;
+    speak(current.full);
   }
 
   async function choose(option) {
@@ -482,45 +511,33 @@
       bestStreak = Math.max(bestStreak, streak);
     } else {
       streak = 0;
-      wrongs.push({ kind: current.kind, answer: current.answer, chosen: option, text: current.meaning });
+      wrongs.push({ full: current.full, mask: current.mask, answer: current.answer, chosen: option, text: current.meaning });
     }
     $('progress').textContent = `Câu ${idx + 1}/${round.length} · đúng ${score}`;
     $('streak').textContent = streak >= 2 ? `🔥 ${streak} liên tiếp` : '';
     await record(current, option);
 
+    // reveal the full word/sentence in the blank
+    if (current.mask) $('mask').textContent = current.full;
     $('verdict').textContent = ok ? '✓ Đúng!' : '✗ Chưa đúng';
     $('verdict').className = 'verdict ' + (ok ? 'ok' : 'no');
     const cmp = $('compare');
     cmp.innerHTML = '';
-    if (current.kind === 'word') {
-      const col = (w, cap, cls) => {
-        const d = document.createElement('div');
-        d.className = 'col ' + cls;
-        const big = document.createElement('div');
-        big.className = 'big';
-        big.textContent = w;
-        const c = document.createElement('div');
-        c.className = 'cap';
-        c.textContent = `${cap} · ${pinyinOf(w)}`;
-        d.append(big, c);
-        cmp.appendChild(d);
-      };
-      col(current.answer, 'Đáp án', 'right');
-      if (!ok) col(option, 'Bạn chọn', 'wrong');
-      $('fb-info').textContent = `${current.pinyin} — ${current.meaning}`;
-    } else {
-      // sentences: show exactly which characters differ between your choice and the right sentence
-      cmp.style.display = 'block';
-      if (ok) {
-        cmp.appendChild(diffLine('Đáp án', SentDiff.diff(current.answer, current.answer, 'char').user, 'bad'));
-      } else {
-        const d = SentDiff.diff(option, current.answer, 'char');
-        cmp.appendChild(diffLine('Bạn chọn', d.user, 'bad'));
-        cmp.appendChild(diffLine('Đáp án', d.ref, 'miss'));
-      }
-      $('fb-info').textContent = current.pinyin;
-    }
-    if (current.kind === 'word') cmp.style.display = '';
+    const col = (w, cap, cls) => {
+      const d = document.createElement('div');
+      d.className = 'col ' + cls;
+      const big = document.createElement('div');
+      big.className = 'big';
+      big.textContent = w;
+      const c = document.createElement('div');
+      c.className = 'cap';
+      c.textContent = `${cap} · ${pinyinOf(w)}`;
+      d.append(big, c);
+      cmp.appendChild(d);
+    };
+    col(current.answer, 'Đáp án', 'right');
+    if (!ok) col(option, 'Bạn chọn', 'wrong');
+    $('fb-info').textContent = `${current.full} — ${current.pinyin}` + (current.kind === 'word' ? ` — ${current.meaning}` : '');
     $('feedback').hidden = false;
     if (ok) autoNext = setTimeout(next, 900); // right answers move on by themselves; wrong ones wait so you can look at the difference
   }
@@ -546,29 +563,16 @@
       h.textContent = 'Những câu nhầm';
       box.appendChild(h);
       for (const w of wrongs) {
-        if (w.kind === 'word') {
-          const row = document.createElement('div');
-          row.className = 'conf';
-          const pair = document.createElement('span');
-          pair.className = 'pair';
-          pair.textContent = `${w.answer} ↔ ${w.chosen}`;
-          const py = document.createElement('span');
-          py.className = 'py';
-          py.textContent = `${pinyinOf(w.answer)} (${w.text}) / ${pinyinOf(w.chosen)}`;
-          row.append(pair, py);
-          box.appendChild(row);
-        } else {
-          const d = SentDiff.diff(w.chosen, w.answer, 'char');
-          const wrap = document.createElement('div');
-          wrap.className = 'conf';
-          const inner = document.createElement('div');
-          const meaning = document.createElement('div');
-          meaning.className = 'py';
-          meaning.textContent = w.text;
-          inner.append(meaning, diffLine('Bạn chọn', d.user, 'bad'), diffLine('Đáp án', d.ref, 'miss'));
-          wrap.appendChild(inner);
-          box.appendChild(wrap);
-        }
+        const row = document.createElement('div');
+        row.className = 'conf';
+        const pair = document.createElement('span');
+        pair.className = 'pair';
+        pair.textContent = `${w.answer} ↔ ${w.chosen}`;
+        const py = document.createElement('span');
+        py.className = 'py';
+        py.textContent = `${w.full} (${w.text}) · ${pinyinOf(w.answer)} / ${pinyinOf(w.chosen)}`;
+        row.append(pair, py);
+        box.appendChild(row);
       }
     }
   }
@@ -576,11 +580,6 @@
   // ---------- events ----------
   $('kind').addEventListener('change', () => {
     cfg.kind = $('kind').value;
-    saveCfg();
-    refreshInfo();
-  });
-  $('diff').addEventListener('change', () => {
-    cfg.diff = $('diff').value;
     saveCfg();
     refreshInfo();
   });
@@ -600,7 +599,7 @@
     renderStart();
   });
   $('next').addEventListener('click', next);
-  $('speak').addEventListener('click', () => current && speak(current.speakText));
+  $('speak').addEventListener('click', () => current && speak(current.full));
   $('orig').addEventListener('click', playOriginal);
   $('py-toggle').addEventListener('click', () => {
     if (!current) return;
@@ -615,7 +614,7 @@
     } else if (e.key === 'Enter' && answered) {
       e.preventDefault();
       next();
-    } else if (e.key.toLowerCase() === 'p') speak(current.speakText);
+    } else if (e.key.toLowerCase() === 'p') speak(current.full);
     else if (e.key.toLowerCase() === 'o') playOriginal();
   });
 

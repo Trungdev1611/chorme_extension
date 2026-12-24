@@ -18,15 +18,7 @@
           </select>
         </label>
       </div>
-      <div class="row">
-        <label>Mức độ
-          <select id="diff">
-            <option value="easy">Dễ</option>
-            <option value="mid">Vừa</option>
-          </select>
-        </label>
-        <div id="diff-note" class="note"></div>
-      </div>
+      <div id="diff-note" class="note"></div>
       <div id="sent-opts" hidden>
         <div class="row">
           <label><input type="checkbox" id="srcA" /> Nguồn A (HSK 3.0)</label>
@@ -52,6 +44,7 @@
       </div>
       <div class="label">Nghĩa</div>
       <div id="meaning" class="meaning"></div>
+      <div id="mask" class="mask" hidden></div>
       <div class="tools">
         <button id="speak" type="button" title="Nghe lại (phím P)">🔊 Nghe lại</button>
         <button id="orig" type="button" title="Giọng gốc của bộ dữ liệu (phím O). Cần mạng, chỉ câu nguồn A">🎧 Giọng gốc</button>
