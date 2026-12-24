@@ -348,7 +348,13 @@
     const rec = current;
     const field = fld();
     const before = rec[field];
-    const iv = nextInterval(before, g);
+    // Reviewed before it was due ("ôn trước"): grow the interval from the time that really passed, so an early review
+    // never pushes the next one further than a normal review would.
+    const early = !!before && before.nextReview > Date.now() && g !== 0;
+    const basis = early
+      ? Object.assign({}, before, { interval: Math.max(1, Math.min(before.interval || 1, Math.round((Date.now() - (before.last || Date.now())) / DAY))) })
+      : before;
+    const iv = nextInterval(basis, g);
     const srs = {
       interval: iv,
       nextReview: g === 0 ? Date.now() : startOfToday() + iv * DAY,
@@ -410,6 +416,17 @@
         start();
       });
       actions.appendChild(ob);
+    }
+    if (state.ahead.length) {
+      const n = Math.min(VocabStorage.AHEAD_BATCH, state.ahead.length);
+      const ab = document.createElement('button');
+      ab.style.marginRight = '8px';
+      ab.textContent = `Ôn trước ${n} thẻ sắp đến hạn (còn ${state.ahead.length} thẻ trong ${VocabStorage.AHEAD_DAYS} ngày tới)`;
+      ab.addEventListener('click', () => {
+        queue = state.ahead.slice(0, VocabStorage.AHEAD_BATCH);
+        next();
+      });
+      actions.appendChild(ab);
     }
     if (state.fresh.length) {
       const step = write ? VocabStorage.NEW_WRITE_PER_DAY : VocabStorage.NEW_PER_DAY;

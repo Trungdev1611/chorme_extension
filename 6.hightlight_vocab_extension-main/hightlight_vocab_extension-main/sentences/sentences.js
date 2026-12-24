@@ -9,6 +9,8 @@
   const DAY_KEY = 'sentDay';
   const MAX_LEVEL = 5;
   const NEW_STEP = 10;
+  const AHEAD_DAYS = 3; // sentences due within the next 3 days can be reviewed early
+  const AHEAD_BATCH = 10;
   const LANG_NAME = { en: 'Tiếng Anh', vi: 'Tiếng Việt', zh: 'Tiếng Trung' };
   const SRC_LABEL = { A: 'HSK 3.0', B: 'Bộ câu cũ' };
 
@@ -121,11 +123,17 @@
     const prog = await loadProgress(cfg.dir);
     const day = await getDay();
     const now = Date.now();
+    for (const it of pool) it.srs = prog[it.key]; // the card needs its saved progress, or grading would treat it as a new sentence
     const due = pool.filter((it) => prog[it.key] && prog[it.key].nextReview <= now).sort((a, b) => prog[a.key].nextReview - prog[b.key].nextReview);
     const fresh = pool.filter((it) => !prog[it.key]);
+    const horizon = now + AHEAD_DAYS * DAY;
+    const today0 = startOfToday();
+    const ahead = pool
+      .filter((it) => prog[it.key] && prog[it.key].nextReview > now && prog[it.key].nextReview <= horizon && (prog[it.key].last || 0) < today0)
+      .sort((a, b) => prog[a.key].nextReview - prog[b.key].nextReview);
     const d = day[cfg.dir];
     const allowed = Math.max(0, cfg.perDay + (d.extra || 0) - (d.count || 0));
-    return { pool, prog, day, due, fresh, allowed, today: shuffle(fresh.slice()).slice(0, allowed) };
+    return { pool, prog, day, due, ahead, fresh, allowed, today: shuffle(fresh.slice()).slice(0, allowed) };
   }
 
   // zh = type Chinese, listen = the Chinese is heard (not shown), showZh = the Chinese sentence is the prompt
@@ -221,6 +229,7 @@
   async function refreshCounts() {
     const ok = cfg.src.length && cfg.levels.length;
     $('start').disabled = !ok;
+    $('start-ahead').hidden = true;
     if (!ok) {
       $('counts').textContent = 'Chọn ít nhất 1 nguồn và 1 cấp.';
       return;
@@ -241,6 +250,10 @@
       `(còn ${st.fresh.length} câu chưa học).`;
     $('start').disabled = !(st.due.length || st.today.length);
     if (!(st.due.length || st.today.length)) $('counts').innerHTML += '<br>Hôm nay không còn câu nào theo bộ lọc này.';
+    if (st.ahead.length) {
+      $('start-ahead').hidden = false;
+      $('start-ahead').textContent = `Ôn trước ${Math.min(AHEAD_BATCH, st.ahead.length)} câu sắp đến hạn (còn ${st.ahead.length} câu trong ${AHEAD_DAYS} ngày tới)`;
+    }
   }
 
   async function initSetup() {
@@ -299,6 +312,14 @@
   async function start() {
     const st = await getState();
     queue = st.due.concat(st.today);
+    stats.reviewed = 0;
+    stats.forgot = 0;
+    next();
+  }
+
+  async function startAhead() {
+    const st = await getState();
+    queue = st.ahead.slice(0, AHEAD_BATCH);
     stats.reviewed = 0;
     stats.forgot = 0;
     next();
@@ -435,7 +456,12 @@
     busy = true;
     const rec = current;
     const before = rec.srs;
-    const iv = nextInterval(before, g);
+    // Reviewed before it was due: grow the interval from the time that really passed (never more than a normal review).
+    const early = !!before && before.nextReview > Date.now() && g !== 0;
+    const basis = early
+      ? Object.assign({}, before, { interval: Math.max(1, Math.min(before.interval || 1, Math.round((Date.now() - (before.last || Date.now())) / DAY))) })
+      : before;
+    const iv = nextInterval(basis, g);
     const srs = {
       interval: iv,
       nextReview: g === 0 ? Date.now() : startOfToday() + iv * DAY,
@@ -468,6 +494,15 @@
     $('done-stats').textContent = stats.reviewed ? `Đã ôn ${stats.reviewed} lượt, quên ${stats.forgot}.` : 'Quay lại sau nhé.';
     const box = $('done-actions');
     box.innerHTML = '';
+    if (st.ahead.length) {
+      const ab = document.createElement('button');
+      ab.textContent = `Ôn trước ${Math.min(AHEAD_BATCH, st.ahead.length)} câu sắp đến hạn (còn ${st.ahead.length} câu trong ${AHEAD_DAYS} ngày tới)`;
+      ab.addEventListener('click', () => {
+        queue = st.ahead.slice(0, AHEAD_BATCH);
+        next();
+      });
+      box.appendChild(ab);
+    }
     if (st.fresh.length) {
       const more = Math.min(NEW_STEP, st.fresh.length);
       const b = document.createElement('button');
@@ -494,6 +529,7 @@
 
   // ---------- events ----------
   $('start').addEventListener('click', start);
+  $('start-ahead').addEventListener('click', startAhead);
   $('back').addEventListener('click', toSetup);
   $('reveal').addEventListener('click', reveal);
   $('speak').addEventListener('click', () => current && speak(current.zh));

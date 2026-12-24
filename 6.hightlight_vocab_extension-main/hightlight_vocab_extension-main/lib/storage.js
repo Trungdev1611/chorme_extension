@@ -135,6 +135,8 @@
   const CJK_RE = /[\u4e00-\u9fff]/;
   const NEW_PER_DAY = 10;
   const NEW_WRITE_PER_DAY = 5; // writing from memory is slower, so fewer new words per day
+  const AHEAD_DAYS = 3; // "review ahead": cards that become due within the next 3 days may be reviewed early
+  const AHEAD_BATCH = 10; // ... a batch of 10 at a time, soonest first
   const RECENT_DAYS = 2; // only cards from today + yesterday count as "to study now"; older ones are opt-in
   const REVIEW_DAY_KEY = 'reviewDay';
 
@@ -186,6 +188,12 @@
     const due = all.filter((r) => prog(r) && prog(r).nextReview <= now).sort((a, b) => prog(a).nextReview - prog(b).nextReview);
     const dueRecent = due.filter((r) => prog(r).nextReview >= cutoff);
     const dueOld = due.filter((r) => prog(r).nextReview < cutoff);
+    const horizon = now + AHEAD_DAYS * 86400000;
+    const today0 = new Date().setHours(0, 0, 0, 0);
+    // not offered again if it was already reviewed today, otherwise an early review would be offered over and over
+    const ahead = all
+      .filter((r) => prog(r) && prog(r).nextReview > now && prog(r).nextReview <= horizon && (prog(r).last || 0) < today0)
+      .sort((a, b) => prog(a).nextReview - prog(b).nextReview);
     const fresh = all
       .filter((r) => (w ? r.srs && !r.srsW : !r.srs))
       .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
@@ -197,7 +205,7 @@
     const pool = extra && !w ? freshRecent.concat(fresh.filter((r) => (r.createdAt || 0) < cutoff)) : freshRecent;
     const freshToday = pool.slice(0, allowed);
     return {
-      due, dueRecent, dueOld, fresh, allowed, freshToday,
+      due, dueRecent, dueOld, ahead, fresh, allowed, freshToday,
       count: dueRecent.length + freshToday.length,
       total: all.length
     };
@@ -354,6 +362,8 @@
     NEW_PER_DAY,
     NEW_WRITE_PER_DAY,
     RECENT_DAYS,
+    AHEAD_DAYS,
+    AHEAD_BATCH,
     stamp,
     DEFAULT_SETTINGS
   };
