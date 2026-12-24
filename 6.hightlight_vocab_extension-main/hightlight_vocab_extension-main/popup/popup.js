@@ -44,6 +44,35 @@ async function speakChinese(text) {
   speechSynthesis.speak(utter);
 }
 
+// Big view of a word so the strokes are readable. Click anywhere / Esc / ✕ closes it.
+const zoomEl = document.getElementById('zoom');
+const zoomWordEl = document.getElementById('zoom-word');
+const zoomMeaningEl = document.getElementById('zoom-meaning');
+
+function openZoom(entry) {
+  const n = Math.max(1, Array.from(entry.word).length);
+  // ~290px usable width: 1-2 chars very large, long phrases shrink and wrap
+  zoomWordEl.style.fontSize = Math.max(28, Math.min(140, Math.floor(290 / Math.min(n, 8)))) + 'px';
+  zoomWordEl.textContent = entry.word;
+  zoomMeaningEl.textContent = entry.meaning || '';
+  document.getElementById('zoom-speak').onclick = () => speakChinese(entry.word);
+  document.body.classList.add('zoomed');
+  zoomEl.hidden = false;
+}
+
+function closeZoom() {
+  zoomEl.hidden = true;
+  document.body.classList.remove('zoomed');
+}
+
+document.getElementById('zoom-close').addEventListener('click', closeZoom);
+zoomEl.addEventListener('click', (e) => {
+  if (e.target === zoomEl || e.target === zoomWordEl || e.target === zoomMeaningEl) closeZoom();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !zoomEl.hidden) closeZoom();
+});
+
 function render(filter = '') {
   const q = filter.trim().toLowerCase();
   const filtered = vocabEntries.filter(
@@ -86,6 +115,12 @@ function render(filter = '') {
       spk.title = 'Nghe phát âm';
       spk.addEventListener('click', () => speakChinese(entry.word));
       wordWrap.appendChild(spk);
+      const zoomBtn = document.createElement('button');
+      zoomBtn.className = 'speak-btn';
+      zoomBtn.textContent = '🔍';
+      zoomBtn.title = 'Phóng to chữ';
+      zoomBtn.addEventListener('click', () => openZoom(entry));
+      wordWrap.appendChild(zoomBtn);
     }
     wordRow.appendChild(wordWrap);
     wordRow.appendChild(dateEl);
