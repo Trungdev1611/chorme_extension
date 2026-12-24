@@ -15,6 +15,8 @@
           <select id="dir">
             <option value="zh">1. Đọc câu Anh/Việt → gõ tiếng Trung</option>
             <option value="tr">2. Đọc câu tiếng Trung → gõ bản dịch</option>
+            <option value="lz">3. Nghe câu tiếng Trung → gõ chữ Hán (chép chính tả)</option>
+            <option value="lt">4. Nghe câu tiếng Trung → gõ bản dịch (nghe hiểu)</option>
           </select>
         </label>
       </div>
@@ -66,9 +68,13 @@
 
       <div id="prompt" class="prompt"></div>
       <div id="prompt-tools" class="tools" hidden>
-        <button id="speak" type="button" title="Đọc câu (phím P)">🔊</button>
+        <button id="speak" type="button" title="Giọng trình duyệt (phím P)">🔊 Nghe</button>
+        <button id="slow" type="button" title="Giọng trình duyệt, đọc chậm">🐢 Chậm</button>
+        <button id="orig" type="button" title="Giọng gốc của bộ dữ liệu, tải riêng câu này (phím O). Cần mạng, chỉ nguồn A">🎧 Giọng gốc</button>
+        <button id="orig-slow" type="button" title="Giọng gốc, đọc chậm">🎧🐢 Gốc chậm</button>
         <button id="py-toggle" type="button">Gợi ý pinyin</button>
       </div>
+      <div id="audio-msg" class="audio-msg"></div>
       <div id="py-hint" class="pyhint" hidden></div>
 
       <textarea id="input" rows="2" autocomplete="off" spellcheck="false"></textarea>
@@ -82,7 +88,7 @@
         <div id="extra" class="extra"></div>
         <div id="tokens" class="tokens"></div>
         <div class="grades" id="grades"></div>
-        <div class="hint">Phím tắt: 1 Quên · 2 Khó · 3 Được · 4 Dễ · P đọc câu</div>
+        <div class="hint">Phím tắt: 1 Quên · 2 Khó · 3 Được · 4 Dễ · P nghe (trình duyệt) · O nghe giọng gốc</div>
       </div>
     </section>
 

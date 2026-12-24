@@ -89,7 +89,7 @@
 
   async function getDay() {
     const d = (await sget(DAY_KEY))[DAY_KEY];
-    const blank = { date: todayStr(), zh: { count: 0, extra: 0 }, tr: { count: 0, extra: 0 } };
+    const blank = { date: todayStr(), zh: { count: 0, extra: 0 }, tr: { count: 0, extra: 0 }, lz: { count: 0, extra: 0 }, lt: { count: 0, extra: 0 } };
     return d && d.date === blank.date ? Object.assign(blank, d) : blank;
   }
 
@@ -128,8 +128,44 @@
     return { pool, prog, day, due, fresh, allowed, today: shuffle(fresh.slice()).slice(0, allowed) };
   }
 
+  // zh = type Chinese, listen = the Chinese is heard (not shown), showZh = the Chinese sentence is the prompt
+  const MODES = {
+    zh: { typeZh: true, listen: false, showZh: false },
+    tr: { typeZh: false, listen: false, showZh: true },
+    lz: { typeZh: true, listen: true, showZh: false },
+    lt: { typeZh: false, listen: true, showZh: false }
+  };
+
   // ---------- speech ----------
-  async function speak(text) {
+  // Browser voice. rate 0.6 = slow.
+  let audioEl = null;
+  const AUDIO_BASE = 'https://huggingface.co/datasets/no7z/hsk-sentences-audio/resolve/main/audio/';
+
+  function stopAudio() {
+    if (audioEl) {
+      audioEl.pause();
+      audioEl = null;
+    }
+  }
+
+  // The dataset's own recording of ONE sentence (source A only, ~10-20 KB, needs internet). Nothing is stored.
+  function playOriginal(it, slow) {
+    if (!it || it.src !== 'A') return;
+    stopAudio();
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    $('audio-msg').textContent = '';
+    const a = new Audio(AUDIO_BASE + it.id + (slow ? '_slow' : '') + '.mp3');
+    audioEl = a;
+    const fail = () => {
+      $('audio-msg').textContent = 'Không phát được giọng gốc (cần có mạng).';
+    };
+    a.addEventListener('error', fail);
+    const p = a.play();
+    if (p && p.catch) p.catch(fail);
+  }
+
+  async function speak(text, rate) {
+    stopAudio();
     if (!('speechSynthesis' in window)) return;
     let voices = speechSynthesis.getVoices();
     if (!voices.length) {
@@ -142,12 +178,17 @@
     const zh = voices.filter((v) => v.lang.toLowerCase().startsWith('zh'));
     const exact = zh.filter((v) => v.lang.replace('_', '-').toLowerCase() === 'zh-cn');
     const pool = exact.length ? exact : zh;
+    if (!pool.length) {
+      $('audio-msg').textContent = 'Máy chưa có giọng tiếng Trung. Với nguồn A, dùng nút Giọng gốc.';
+      return;
+    }
     const voice =
       (settings.zhVoice && pool.find((v) => v.name === settings.zhVoice)) ||
       pool.find((v) => /google|natural|online/i.test(v.name)) ||
       pool[0];
     const utter = new SpeechSynthesisUtterance(text);
     utter.lang = 'zh-CN';
+    if (rate) utter.rate = rate;
     if (voice) utter.voice = voice;
     speechSynthesis.cancel();
     speechSynthesis.speak(utter);
@@ -289,19 +330,36 @@
     $('meta').textContent = `${SRC_LABEL[current.src]} · cấp ${current.level}`;
     $('progress').textContent = `Còn ${queue.length} câu`;
 
-    const zhMode = cfg.dir === 'zh';
-    const target = zhMode ? 'zh' : cardLang; // the language the user must type in
+    const m = MODES[cfg.dir];
+    const target = m.typeZh ? 'zh' : cardLang; // the language the user must type in
     $('badge').textContent = 'Gõ bằng: ' + LANG_NAME[target];
     $('badge').className = 'badge ' + target;
-    $('badge-sub').textContent = zhMode
-      ? `Đề bài là câu ${LANG_NAME[cardLang].toLowerCase()} — dịch sang chữ Hán`
-      : 'Đề bài là câu tiếng Trung — dịch sang ' + LANG_NAME[cardLang].toLowerCase();
-    $('prompt').textContent = zhMode ? current[cardLang] : current.zh;
-    $('prompt').className = 'prompt' + (zhMode ? '' : ' zh');
-    $('prompt-tools').hidden = zhMode;
-    $('input').placeholder = zhMode ? 'Gõ câu tiếng Trung (chữ Hán), Enter để xem đáp án' : `Gõ bản dịch ${LANG_NAME[cardLang].toLowerCase()}, Enter để xem đáp án`;
-    $('input').lang = zhMode ? 'zh-CN' : cardLang;
+    const how = m.typeZh ? 'chữ Hán' : LANG_NAME[cardLang].toLowerCase();
+    $('badge-sub').textContent = m.listen
+      ? `Nghe câu tiếng Trung — ${m.typeZh ? 'chép lại thành chữ Hán' : 'gõ nghĩa bằng ' + how}`
+      : m.typeZh
+        ? `Đề bài là câu ${LANG_NAME[cardLang].toLowerCase()} — dịch sang chữ Hán`
+        : 'Đề bài là câu tiếng Trung — dịch sang ' + how;
+    $('prompt').textContent = m.listen ? '🎧 Nghe câu rồi gõ' : m.showZh ? current.zh : current[cardLang];
+    $('prompt').className = 'prompt' + (m.listen ? ' listen' : m.showZh ? ' zh' : '');
+    setTools(m.listen || m.showZh, true);
+    $('input').placeholder = m.typeZh ? 'Gõ câu tiếng Trung (chữ Hán), Enter để xem đáp án' : `Gõ bản dịch ${how}, Enter để xem đáp án`;
+    $('input').lang = m.typeZh ? 'zh-CN' : cardLang;
     $('input').focus();
+    if (m.listen) speak(current.zh); // the user already pressed Start, so the browser allows autoplay
+  }
+
+  // Row of listening buttons. withPy = the pinyin-hint button (hidden once the answer is shown).
+  function setTools(visible, withPy) {
+    $('prompt-tools').hidden = !visible;
+    $('py-toggle').hidden = !withPy;
+    // The original-voice buttons are always shown; they are greyed out when the sentence has no recording (source B).
+    const has = !!current && current.src === 'A';
+    for (const id of ['orig', 'orig-slow']) {
+      $(id).disabled = !has;
+      $(id).title = has ? 'Giọng gốc của bộ dữ liệu, tải riêng câu này (cần mạng)' : 'Câu này thuộc nguồn B, không có giọng gốc. Chỉ nguồn A mới có.';
+    }
+    $('audio-msg').textContent = visible && !has ? 'Câu thuộc nguồn B nên không có giọng gốc (chỉ nguồn A có). Dùng 🔊 giọng trình duyệt.' : '';
   }
 
   function renderTokens(box, tokens, cls) {
@@ -317,10 +375,10 @@
   function reveal() {
     if (revealed || !current) return;
     revealed = true;
-    const zhMode = cfg.dir === 'zh';
+    const typeZh = MODES[cfg.dir].typeZh;
     const typed = $('input').value.trim();
-    const ref = zhMode ? current.zh : current[cardLang];
-    const d = SentDiff.diff(typed, ref, zhMode ? 'char' : 'word');
+    const ref = typeZh ? current.zh : current[cardLang];
+    const d = SentDiff.diff(typed, ref, typeZh ? 'char' : 'word');
 
     if (typed) renderTokens($('res-user'), d.user, 'bad');
     else $('res-user').textContent = '(bỏ trống)';
@@ -340,9 +398,9 @@
       div.appendChild(sp);
       extra.appendChild(div);
     };
-    if (!zhMode) add('Câu tiếng Trung', current.zh);
+    if (!typeZh) add('Câu tiếng Trung', current.zh); // when typing Chinese it is already shown as the answer line
     add('Pinyin', pinyinOf(current), 'py');
-    for (const l of ['en', 'vi']) if (current[l] && !(!zhMode && l === cardLang)) add(LANG_NAME[l], current[l]);
+    for (const l of ['en', 'vi']) if (current[l] && !(!typeZh && l === cardLang)) add(LANG_NAME[l], current[l]);
 
     const tk = $('tokens');
     tk.innerHTML = '';
@@ -368,7 +426,8 @@
     $('input').hidden = true;
     $('result').hidden = false;
     $('input').blur();
-    if (cfg.autospeak) speak(current.zh);
+    setTools(true, false); // after the answer, the sentence can be played in every mode
+    if (cfg.autospeak && !MODES[cfg.dir].listen) speak(current.zh);
   }
 
   async function grade(g) {
@@ -438,6 +497,9 @@
   $('back').addEventListener('click', toSetup);
   $('reveal').addEventListener('click', reveal);
   $('speak').addEventListener('click', () => current && speak(current.zh));
+  $('slow').addEventListener('click', () => current && speak(current.zh, 0.6));
+  $('orig').addEventListener('click', () => playOriginal(current, false));
+  $('orig-slow').addEventListener('click', () => playOriginal(current, true));
   $('py-toggle').addEventListener('click', () => {
     if (!current) return;
     $('py-hint').textContent = pinyinOf(current);
@@ -454,6 +516,7 @@
     if (!current || busy || !revealed || e.ctrlKey || e.altKey || e.metaKey) return;
     if (e.key >= '1' && e.key <= '4') grade(Number(e.key) - 1);
     else if (e.key.toLowerCase() === 'p') speak(current.zh);
+    else if (e.key.toLowerCase() === 'o') playOriginal(current, false);
   });
 
   initSetup();
