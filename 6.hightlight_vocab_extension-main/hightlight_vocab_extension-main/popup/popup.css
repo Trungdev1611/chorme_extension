@@ -236,3 +236,6 @@ body.zoomed {
   background: #fff;
   color: #2d7ff9;
 }
+
+.tool-row { display: flex; gap: 6px; margin-top: 6px; }
+.tool-row .review-btn.alt { margin-top: 0; flex: 1; width: auto; padding: 6px 4px; }
